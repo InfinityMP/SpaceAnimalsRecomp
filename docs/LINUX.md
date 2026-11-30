@@ -40,6 +40,13 @@ locale to the system's under X11, and the render scale was then written as `1,00
 engine cannot read: black 3D scene, HUD only. The game sets `LC_NUMERIC=C` at start (before SDL), and the render scale is
 written with integers. `RECOMP_NUMERIC_LOCALE=1`: old behaviour (the system's locale).
 
+`memcmp` and `bcmp` come from the runtime (`memcmp_linux.cpp`, AVX2): the ones from zig's compiler_rt, linked instead of
+glibc's, compare byte by byte. In scenes with 3,700 draws per frame they took 39 % of the GPU thread (the `draw` cache
+comparisons), which then went past the display period at 165 Hz. Three frames waiting to be displayed instead of two
+(`RECOMP_FRAMES_IN_FLIGHT`): with two, a frame ready just after a virtual vblank keeps its slot until the next one, and
+the game can stay in that rhythm (every other frame lasting two periods). Measured in Meteo at 165 Hz: 162.0 → 164.5 fps
+on average, worst 10 s slice 151.7 → 163.2, for one more frame of latency.
+
 ## Building the AppImage
 
 On Linux (or WSL), with clang/ld.lld, cmake, ninja, readelf and ffmpeg (background clips), after preparing the system

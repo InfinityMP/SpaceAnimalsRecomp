@@ -59,11 +59,23 @@ inline uint64_t now_us() {
                std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// Linux : 3 par défaut. Avec 2, une image prête juste après un vblank virtuel garde sa place jusqu'au vblank suivant
+// (gpu_acquire_wait) : le jeu commence la suivante en retard, la finit juste après le vblank d'après, et ce rythme se
+// répète (une image sur deux à 12,1 ms au lieu de 6,06 à 165 Hz). Selon l'instant où les présentations arrivent dans
+// la période, une scène tombe dedans ou non : un fil du GPU plus rapide (memcmp_linux.cpp) y faisait tomber Meteo.
+// Mesuré le 2026-11-30 (Meteo, 165 Hz, i5-13600KF, RX 9070 XT ; 2 min de mission par partie) : 162,0 → 164,5 img/s
+// en moyenne, pire tranche de 10 s 151,7 → 163,2 ; attente de l'acquisition 3,0 → 0,7 ms par image. Une image de
+// latence de plus (6 ms à 165 Hz). Windows : 2, inchangé (sans doute le même effet, pas mesuré).
 int max_in_flight() {
+#ifdef _WIN32
+    constexpr int defaut = 2;
+#else
+    constexpr int defaut = 3;
+#endif
     static const int n = [] {
         const char* e = getenv("RECOMP_FRAMES_IN_FLIGHT");
-        int v = e ? atoi(e) : 2;
-        return v >= 1 && v <= 4 ? v : 2;
+        int v = e ? atoi(e) : defaut;
+        return v >= 1 && v <= 4 ? v : defaut;
     }();
     return n;
 }

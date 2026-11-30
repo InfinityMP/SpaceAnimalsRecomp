@@ -378,7 +378,7 @@ python link.py                                   # after modifying the runtime
 | `RECOMP_REFRESH` | overrides `refresh_rate` from `recomp.ini` (Hz) |
 | `RECOMP_NATIVE_RES` | overrides `native_resolution` from `recomp.ini` (`0`: rendering at 50% like the console) |
 | `RECOMP_CVARS="name=value;…"` | engine variables appended to `veclipse_build.cvar` |
-| `RECOMP_FRAMES_IN_FLIGHT` | frames waiting to be displayed before acquisition blocks (2 by default) |
+| `RECOMP_FRAMES_IN_FLIGHT` | frames waiting to be displayed before acquisition blocks (2 by default on Windows, 3 on Linux) |
 | `RECOMP_NO_VSYNC_EMU=1` | no back-pressure at the virtual vblank (free-running frame rate) |
 | `RECOMP_FH_MODE=9` | empty `ListFrameHistory` (the engine's regulator runs open-loop) |
 | `RECOMP_PERF=1` | per-frame timings: presentation, GPU thread, operations, `draw` steps, sync waits; real GPU time per frame (avg, max, frames over one display period) |

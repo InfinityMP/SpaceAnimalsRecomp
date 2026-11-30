@@ -39,6 +39,13 @@ la locale du processus à celle du système sous X11, et l'échelle du rendu s'�
 moteur, qu'il ne sait pas lire : scène 3D noire, interface seule. Le jeu pose `LC_NUMERIC=C` au démarrage (avant SDL), et
 l'échelle du rendu est écrite en entiers. `RECOMP_NUMERIC_LOCALE=1` : ancien comportement (locale du système).
 
+`memcmp` et `bcmp` viennent du runtime (`memcmp_linux.cpp`, AVX2) : ceux du compiler_rt de zig, liés à la place de ceux
+de la glibc, comparent octet par octet. Dans les scènes à 3 700 dessins par image, ils prenaient 39 % du fil du GPU
+(comparaisons des caches de `draw`), qui dépassait alors la période d'écran à 165 Hz. Trois images en attente
+d'affichage au lieu de deux (`RECOMP_FRAMES_IN_FLIGHT`) : avec deux, une image prête juste après un vblank virtuel
+garde sa place jusqu'au suivant, et le jeu peut rester dans ce rythme (une image sur deux à deux périodes). Mesuré à
+Meteo, 165 Hz : 162,0 → 164,5 img/s en moyenne, pire tranche de 10 s 151,7 → 163,2, pour une image de latence de plus.
+
 ## Construire l'AppImage
 
 Sous Linux (ou WSL), avec clang/ld.lld, cmake, ninja, readelf et ffmpeg (extraits du fond), après avoir préparé la

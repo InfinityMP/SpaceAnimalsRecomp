@@ -1869,7 +1869,7 @@ void action(int z) {
     case Z_RES_G:
     case Z_RES_D: cycler(g.reglages.resolution, {0, 720, 1080, 1440, 2160}, z == Z_RES_D ? 1 : -1); reglages_ecrire(); return;
     case Z_HZ_G:
-    case Z_HZ_D: cycler(g.reglages.hz, {60, 90, 120}, z == Z_HZ_D ? 1 : -1); reglages_ecrire(); return;
+    case Z_HZ_D: cycler(g.reglages.hz, {60, 90, 120, 144, 165}, z == Z_HZ_D ? 1 : -1); reglages_ecrire(); return;
     case Z_NATIF_G:
     case Z_NATIF_D: cycler(g.reglages.echelle, {100, 85, 75, 67}, z == Z_NATIF_D ? 1 : -1); reglages_ecrire(); return;
     case Z_DLSS_G:

@@ -75,7 +75,7 @@ const Texte TEXTES[] = {
     {"auto_ecran", L"Auto (écran)", L"Auto (screen)"},
     {"reg_res_aide", L"Auto : celle de votre écran", L"Auto: your screen's"},
     {"reg_hz", L"Images par s.", L"Frames per s."},
-    {"reg_hz_aide", L"90 et 120 : pas encore stables", L"90 and 120: not yet stable"},
+    {"reg_hz_aide", L"90 à 165 : pas encore stables", L"90 to 165: not yet stable"},
     {"reg_natif", L"Rendu 3D", L"3D rendering"},
     // brouillard volumétrique (page Graphismes, Linux)
     {"reg_brouillard", L"Brouillard", L"Fog"},

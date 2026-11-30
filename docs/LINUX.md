@@ -62,6 +62,18 @@ shows the icon of the active application. UNINSTALL removes both.
 
 Launcher only: `python3 recomp/launcher/construire.py --sysroot <sysroot>` (writes `lanceur` at the root).
 
+### From the repository (development)
+
+Without the AppImage, the same system root provides SDL3 (headers and `libSDL3.so`), which `outils.py --sysroot` copies
+into `recomp/outils/sdl3`; without it, linking the game fails (`'SDL3/SDL.h' file not found`):
+
+```sh
+python3 recomp/launcher/sysroot_linux.py build/sysroot      # once
+python3 recomp/launcher/outils.py --sysroot build/sysroot   # Python, zig, glslang, DLSS and SDL3 in recomp/outils
+python3 recomp/launcher/construire.py --sysroot build/sysroot
+recomp/outils/python/bin/python3 -u recomp/launcher/preparer.py --copie "<your copy>.nup"   # bundled Python (zstandard)
+```
+
 ## Known limitations
 
 - Updating and moving from the launcher: disabled (the AppImage is replaced as a whole). Uninstalling goes through

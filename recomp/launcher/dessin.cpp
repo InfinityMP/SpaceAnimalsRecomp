@@ -806,7 +806,7 @@ void page_graphismes() {
 #ifdef _WIN32
     const float pas = 33;   // neuf réglages depuis le FSR (2026-11-12)
 #else
-    const float pas = 31;   // dix sous Linux : le brouillard volumétrique en plus (2026-11-15)
+    const float pas = 30;   // onze sous Linux : le brouillard volumétrique (2026-11-15) et la bibliothèque FSR 4 (2026-12-01)
 #endif
     wchar_t v[64];
     {   // carte graphique : Automatique (la carte que le jeu prendra est nommée), puis chaque carte vue par Vulkan
@@ -886,8 +886,13 @@ void page_graphismes() {
         for (const std::wstring& dossier : {g.jeu, g.jeu + L"\\fsr", g.dossier_exe + L"\\outils\\fsr", g.recomp + L"\\outils\\fsr"})
             fsr_dll = fsr_dll || (GetFileAttributesW((dossier + L"\\amd_fidelityfx_loader_vk.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
                                   GetFileAttributesW((dossier + L"\\amd_fidelityfx_upscaler_vk.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
+#else
+        // Linux : amd_fidelityfx_upscaler_vk.so fourni par le joueur (AMD ne le publie pas), sans chargeur (fsr.cpp) :
+        // le fichier choisi plus bas (fsr4_library), sinon dans les dossiers habituels
+        fsr_dll = !g.reglages.fsr4_lib.empty() && GetFileAttributesW(g.reglages.fsr4_lib.c_str()) != INVALID_FILE_ATTRIBUTES;
+        for (const std::wstring& dossier : {g.jeu, g.jeu + L"/fsr", g.dossier_exe + L"/outils/fsr", g.recomp + L"/outils/fsr"})
+            fsr_dll = fsr_dll || GetFileAttributesW((dossier + L"/amd_fidelityfx_upscaler_vk.so").c_str()) != INVALID_FILE_ATTRIBUTES;
 #endif
-        // (Linux : les bibliothèques FidelityFX d'AMD n'existent que pour Windows, le jeu garde le FSR coupé, fsr.cpp)
     }
     const bool fsr_sert = mode_fsr && mode == 0 && fsr_dll;   // comme le jeu : sans les fichiers d'AMD, render_scale
     if (mode_fsr && mode) libelle(y, "reg_fsr", "reg_fsr_dlss", AMBRE);
@@ -899,6 +904,23 @@ void page_graphismes() {
     selecteur(y, g.reglages.fsr_version == 4 ? L"FSR 4" : g.reglages.fsr_version == 3 ? L"FSR 3.1" : T("gpu_auto"), Z_FSRV_G,
               Z_FSRV_D, fsr_sert);
     y += pas;
+#ifndef _WIN32
+    {   // bibliothèque FSR 4 du joueur (fsr4_library) : nom du fichier, × pour l'oublier, PARCOURIR pour la choisir
+        const std::wstring& lib = g.reglages.fsr4_lib;
+        const bool absente = !lib.empty() && GetFileAttributesW(lib.c_str()) == INVALID_FILE_ATTRIBUTES;
+        libelle(y, "reg_fsr4_lib", absente ? "reg_fsr4_lib_absente" : "reg_fsr4_lib_aide", absente ? AMBRE : GRIS);
+        rect(652, y, 846, y + 28, NOIR, 0.65f);
+        cadre(652, y, 846, y + 28, VERT, 0.32f);
+        texte(lib.empty() ? std::wstring(T("aucune")) : nom_fichier(lib), F_PETIT, 662, y + 6,
+              lib.empty() ? GRIS : absente ? AMBRE : BLANC, 1.f, 0.f, 0, lib.empty() ? 176 : 150);
+        if (!lib.empty()) {
+            texte(L"×", F_VALEUR, 832, y + 2, survol(Z_FSR4_EFFACER) ? BLANC : VERT, 1.f, 0.f, 1);
+            zone(D2D1::RectF(818, y, 846, y + 28), Z_FSR4_EFFACER);
+        }
+        bouton_contour(852, y, 940, y + 28, T("parcourir"), Z_FSR4_LIB);
+        y += pas;
+    }
+#endif
     // rendu 3D : fixé par le mode du DLSS ou du FSR quand il y en a un (100 % en DLAA ou en natif) ; sous 100 %, mise à
     // l'échelle expérimentale
     const int e_dlss = mode ? DLSS_ECHELLES[mode] : fsr_sert ? FSR_ECHELLES[mode_fsr] : 0;

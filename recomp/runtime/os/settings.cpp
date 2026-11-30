@@ -174,14 +174,17 @@ const char* const kCleFsr = R"(
 ; la plus récente que la carte accepte : FSR 4 sur les cartes AMD qui le proposent, sinon FSR 3.1), fsr3 ou fsr4.
 ; Si le DLSS est demandé aussi et que la carte est une NVIDIA RTX, c'est le DLSS qui sert. Il faut les fichiers d'AMD
 ; (amd_fidelityfx_loader_vk.dll et amd_fidelityfx_upscaler_vk.dll) dans outils\fsr ; sinon le jeu garde son
-; anticrénelage. fsr_sharpness : netteté ajoutée par le FSR, de 0 (aucune) à 100.
+; anticrénelage. fsr_sharpness : netteté ajoutée par le FSR, de 0 (aucune) à 100. Sous Linux, AMD ne publie pas le
+; FSR : fsr4_library = chemin de votre propre bibliothèque FSR 4 (amd_fidelityfx_upscaler_vk.so), choisie dans la page
+; Graphismes du launcher.
 ; AMD FSR instead of the game's anti-aliasing, on any graphics card (AMD, NVIDIA, Intel): off, native (native
 ; rendering), or, as experimental upscaling, quality (3D rendering at 67%), balanced (59%), performance (50%) or
 ; ultra_performance (33%): FSR then enlarges the image and render_scale is not used. fsr_version: auto (the newest
 ; version the card accepts: FSR 4 on the AMD cards that offer it, FSR 3.1 otherwise), fsr3 or fsr4. If DLSS is asked
 ; too and the card is an NVIDIA RTX, DLSS is used. AMD's files (amd_fidelityfx_loader_vk.dll and
 ; amd_fidelityfx_upscaler_vk.dll) are needed in outils\fsr; otherwise the game keeps its anti-aliasing.
-; fsr_sharpness: sharpening added by FSR, from 0 (none) to 100.
+; fsr_sharpness: sharpening added by FSR, from 0 (none) to 100. On Linux, AMD does not publish FSR: fsr4_library =
+; path of your own FSR 4 library (amd_fidelityfx_upscaler_vk.so), chosen in the launcher's Graphics page.
 fsr = off
 fsr_version = auto
 fsr_sharpness = 0
@@ -364,6 +367,8 @@ void apply(const std::string& key, const std::string& val, const char* src) {
         const int n = atoi(v.c_str());
         if (n >= 0 && n <= 100 && !v.empty() && isdigit((unsigned char)v[0])) g_settings.fsr_sharpness = n;
         else HLOG("cfg", "%s: fsr_sharpness = '%s' invalid (0 to 100): ignored", src, v.c_str());
+    } else if (k == "fsr4_library") {   // Linux : bibliothèque FSR 4 du joueur (fsr.cpp, chercher)
+        g_settings.fsr4_library = v;
     } else if (k == "gpu") {   // texte cherché dans le nom des cartes (vk_render.cpp, choisir_carte)
         g_settings.gpu = v.empty() || lower(v) == "auto" ? std::string("auto") : v;
     } else if (k == "window_mode") {

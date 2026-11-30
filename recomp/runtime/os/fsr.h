@@ -16,9 +16,14 @@ int mode_demande();
 double echelle();
 // Avant vkCreateDevice : le FSR sera-t-il essayé sur cette partie ? (capacités de shaders à activer, vk_render.cpp)
 bool prevu();
+// Linux, avant init : matrices coopératives et flottants sur 8 bits activés sur le périphérique (vk_render.cpp) : le
+// modèle FP8 du FSR 4 est alors choisi (fsr.cpp, choisir_version).
+void fp8_actif();
 // Après vkCreateDevice : charge les bibliothèques d'AMD et choisit la version. Faux si le FSR n'est pas utilisable
 // (le jeu garde son anticrénelage).
-bool init(VkPhysicalDevice pd, VkDevice dev, PFN_vkGetDeviceProcAddr gdpa);
+// `inst` et `gipa` : sous Linux, pour l'image d'exposition que demande la bibliothèque Linux du FSR (fsr.cpp).
+bool init(VkInstance inst, VkPhysicalDevice pd, VkDevice dev, PFN_vkGetInstanceProcAddr gipa,
+          PFN_vkGetDeviceProcAddr gdpa);
 bool pret();
 void couper(const char* raison);
 // Comme dlss::evaluer, dlss::menage, dlss::fonction_prete et dlss::description.

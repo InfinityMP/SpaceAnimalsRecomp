@@ -25,6 +25,7 @@
 #include <windows.h>
 #else
 #include "plat_linux.h"
+#include <dlfcn.h>
 #endif
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
@@ -74,23 +75,89 @@ struct Etat {
     bool camera_dite = false;
     int sans_camera = 0;
     char desc[160] = "off";
+#ifndef _WIN32
+    // Linux : image d'exposition 1x1 (R32F, 1,0) passée à chaque évaluation : la bibliothèque Linux du FSR refuse une
+    // image sans exposition (Longshot fait de même, unit_exposure)
+    VkInstance inst = VK_NULL_HANDLE;
+    PFN_vkGetInstanceProcAddr gipa = nullptr;
+    VkImage expo = VK_NULL_HANDLE;
+    VkDeviceMemory expo_mem = VK_NULL_HANDLE;
+    bool expo_tente = false, expo_remplie = false;
+    bool fp8 = false;   // matrices coopératives et flottants sur 8 bits activés (vk_render.cpp, fp8_actif)
+#endif
 };
 Etat g;
 
 #ifndef _WIN32
-// Linux : les bibliothèques FidelityFX d'AMD n'existent que pour Windows ; le FSR reste coupé
+// Linux (2026-11-30) : AMD ne publie le FSR que pour Windows. Le joueur peut fournir lui-même une version Linux de la
+// bibliothèque, amd_fidelityfx_upscaler_vk.so (même API à cinq fonctions que la DLL, FSR 4 compris), comme pour
+// Longshot. Pas de chargeur sous Linux : la bibliothèque est ouverte directement. D'abord le fichier choisi dans la page
+// Graphismes du launcher (recomp.ini fsr4_library), puis cherchée dans RECOMP_FSR_DIR, à côté de l'exécutable, dans
+// son sous-dossier fsr, puis dans <racine>/outils/fsr et <racine>/recomp/outils/fsr. Absente : le FSR reste coupé et
+// le jeu garde son anticrénelage.
+std::string chemin_so;   // chemin réel (octets), pour dlopen ; g.chemin n'en garde qu'une copie pour le journal
 std::string utf8(const std::wstring& w) {
     std::string s;
     for (wchar_t c : w) s += c < 0x80 ? (char)c : '?';
     return s;
 }
-const std::wstring& chercher() { return g.chemin; }   // (vide)
+const std::wstring& chercher() {
+    if (g.cherche) return g.chemin;
+    g.cherche = true;
+    const std::string exe = plat_exe_path();
+    const std::string dir = exe.empty() ? std::string(".") : exe.substr(0, exe.find_last_of('/'));
+    std::string racine = dir;   // <racine>/recomp/build/full
+    for (int i = 0; i < 3 && racine.find_last_of('/') != std::string::npos; i++) racine = racine.substr(0, racine.find_last_of('/'));
+    // fichier choisi dans le launcher (recomp.ini fsr4_library) : avant tout le reste
+    if (const std::string& choisi = settings().fsr4_library; !choisi.empty()) {
+        if (access(choisi.c_str(), R_OK) == 0) {
+            chemin_so = choisi;
+            g.chemin.assign(choisi.begin(), choisi.end());
+            return g.chemin;
+        }
+        HLOG("fsr", "fsr4_library = %s: file not found or not readable: looking in the usual folders", choisi.c_str());
+    }
+    std::vector<std::string> dossiers;
+    if (const char* e = getenv("RECOMP_FSR_DIR"); e && *e) dossiers.push_back(e);
+    dossiers.push_back(dir);
+    dossiers.push_back(dir + "/fsr");
+    dossiers.push_back(racine + "/outils/fsr");
+    dossiers.push_back(racine + "/recomp/outils/fsr");
+    for (const std::string& d : dossiers) {
+        const std::string f = d + "/amd_fidelityfx_upscaler_vk.so";
+        if (access(f.c_str(), R_OK) == 0) {
+            chemin_so = f;
+            g.chemin.assign(f.begin(), f.end());   // octets UTF-8 → caractères larges : utf8() les rend en « ? »
+            break;
+        }
+    }
+    return g.chemin;
+}
 bool charger() {
-    if (g.tente) return false;
+    if (g.tente) return g.dll != nullptr;
     g.tente = true;
-    HLOG("fsr", "AMD FSR not available on Linux (FidelityFX libraries for Windows only): FSR off, the game keeps its "
-                "anti-aliasing");
-    return false;
+    if (chercher().empty()) {
+        HLOG("fsr", "amd_fidelityfx_upscaler_vk.so not found (AMD publishes FSR for Windows only: put a Linux build of "
+                    "it next to the game, in its fsr folder, in outils/fsr, or RECOMP_FSR_DIR): FSR off, the game keeps "
+                    "its anti-aliasing");
+        return false;
+    }
+    void* m = dlopen(chemin_so.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!m) {
+        HLOG("fsr", "%s refused at load time (%s): FSR off", chemin_so.c_str(), dlerror());
+        return false;
+    }
+    g.creer = (PfnFfxCreateContext)dlsym(m, "ffxCreateContext");
+    g.detruire = (PfnFfxDestroyContext)dlsym(m, "ffxDestroyContext");
+    g.interroger = (PfnFfxQuery)dlsym(m, "ffxQuery");
+    g.executer = (PfnFfxDispatch)dlsym(m, "ffxDispatch");
+    if (!g.creer || !g.detruire || !g.interroger || !g.executer) {
+        HLOG("fsr", "%s: FSR API functions missing: FSR off", chemin_so.c_str());
+        dlclose(m);
+        return false;
+    }
+    g.dll = m;
+    return true;
 }
 #else
 std::string utf8(const std::wstring& w) {
@@ -196,6 +263,19 @@ void choisir_version() {
         if (voulu && !g.version_id && majeur(nom) == voulu) g.version_id = ids[i], g.version_nom = nom;
     }
     HLOG("fsr", "FSR versions offered for this graphics card: %s", g.versions.c_str());
+#ifndef _WIN32
+    // Linux : la bibliothèque Linux du FSR prend d'elle-même le modèle INT8, même quand le modèle FP8 peut servir. Mesuré
+    // sur RX 9070 XT (RADV, 2560x1440 natif) : 2,06 ms par image en INT8, 1,21 ms en FP8. Avec les matrices
+    // coopératives et les flottants sur 8 bits activés (vk_render.cpp), la version FP8 est donc imposée, sauf
+    // fsr_version = fsr3.
+    if (g.fp8 && voulu != 3)
+        for (uint64_t i = 0; i < n; i++)
+            if (noms[i] && majeur(noms[i]) == 4 && strstr(noms[i], "FP8")) {
+                g.version_id = ids[i], g.version_nom = noms[i];
+                HLOG("fsr", "FSR %s chosen: 8-bit float matrices enabled on this GPU", noms[i]);
+                return;
+            }
+#endif
     if (voulu && !g.version_id)
         HLOG("fsr", "FSR %d asked (fsr_version) but not offered for this graphics card: automatic choice", voulu);
     else if (voulu)
@@ -213,6 +293,93 @@ FfxApiResource ressource(const dlss::Image& im, uint32_t etat, bool ecrite) {
     ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | (ecrite ? VK_IMAGE_USAGE_STORAGE_BIT : 0);
     return ffxApiGetResourceVK((void*)im.image, ffxApiGetImageResourceDescriptionVK(im.image, ci, 0), etat);
 }
+
+#ifndef _WIN32
+// Image d'exposition (Linux) : créée une fois, remplie de 1,0 dans le premier tampon de commandes qui évalue le FSR,
+// puis laissée en lecture (VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, comme les autres entrées). Faux : pas d'image
+// (le FSR est alors essayé sans).
+bool exposition(VkCommandBuffer cb) {
+    if (!g.expo_tente) {
+        g.expo_tente = true;
+        VkDevice dev = g.dc.vkDevice;
+        auto gdpa = g.dc.vkDeviceProcAddr;
+        auto creer_image = (PFN_vkCreateImage)gdpa(dev, "vkCreateImage");
+        auto besoins = (PFN_vkGetImageMemoryRequirements)gdpa(dev, "vkGetImageMemoryRequirements");
+        auto allouer = (PFN_vkAllocateMemory)gdpa(dev, "vkAllocateMemory");
+        auto lier = (PFN_vkBindImageMemory)gdpa(dev, "vkBindImageMemory");
+        auto proprietes = g.gipa ? (PFN_vkGetPhysicalDeviceMemoryProperties)g.gipa(g.inst, "vkGetPhysicalDeviceMemoryProperties")
+                                 : nullptr;
+        if (!creer_image || !besoins || !allouer || !lier || !proprietes) {
+            HLOG("fsr", "exposure image: Vulkan functions missing: FSR tried without it");
+            return false;
+        }
+        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ci.imageType = VK_IMAGE_TYPE_2D;
+        ci.format = VK_FORMAT_R32_SFLOAT;
+        ci.extent = {1, 1, 1};
+        ci.mipLevels = 1;
+        ci.arrayLayers = 1;
+        ci.samples = VK_SAMPLE_COUNT_1_BIT;
+        ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        VkImage im = VK_NULL_HANDLE;
+        if (creer_image(dev, &ci, nullptr, &im) != VK_SUCCESS) {
+            HLOG("fsr", "exposure image: vkCreateImage failed: FSR tried without it");
+            return false;
+        }
+        VkMemoryRequirements mr{};
+        besoins(dev, im, &mr);
+        VkPhysicalDeviceMemoryProperties mp{};
+        proprietes(g.dc.vkPhysicalDevice, &mp);
+        uint32_t type = UINT32_MAX;
+        for (uint32_t i = 0; i < mp.memoryTypeCount && type == UINT32_MAX; i++)
+            if ((mr.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+                type = i;
+        for (uint32_t i = 0; i < mp.memoryTypeCount && type == UINT32_MAX; i++)
+            if (mr.memoryTypeBits & (1u << i)) type = i;
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = mr.size;
+        ai.memoryTypeIndex = type;
+        VkDeviceMemory mem = VK_NULL_HANDLE;
+        if (type == UINT32_MAX || allouer(dev, &ai, nullptr, &mem) != VK_SUCCESS || lier(dev, im, mem, 0) != VK_SUCCESS) {
+            HLOG("fsr", "exposure image: no memory for it: FSR tried without it");
+            if (auto detruire = (PFN_vkDestroyImage)gdpa(dev, "vkDestroyImage")) detruire(dev, im, nullptr);
+            if (mem)
+                if (auto liberer = (PFN_vkFreeMemory)gdpa(dev, "vkFreeMemory")) liberer(dev, mem, nullptr);
+            return false;
+        }
+        g.expo = im;
+        g.expo_mem = mem;
+    }
+    if (!g.expo) return false;
+    if (!g.expo_remplie) {
+        auto barriere = (PFN_vkCmdPipelineBarrier)g.dc.vkDeviceProcAddr(g.dc.vkDevice, "vkCmdPipelineBarrier");
+        auto effacer = (PFN_vkCmdClearColorImage)g.dc.vkDeviceProcAddr(g.dc.vkDevice, "vkCmdClearColorImage");
+        if (!barriere || !effacer) return false;
+        const VkImageSubresourceRange sr{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        b.srcAccessMask = 0;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = g.expo;
+        b.subresourceRange = sr;
+        barriere(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+        const VkClearColorValue un{{1.0f, 0.0f, 0.0f, 0.0f}};
+        effacer(cb, g.expo, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &un, 1, &sr);
+        b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barriere(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+        g.expo_remplie = true;
+        HLOG("fsr", "exposure image (1x1, 1.0) made for the Linux FSR library");
+    }
+    return true;
+}
+#endif
 
 // Contexte du FSR pour ces tailles. `infini` : plan lointain à l'infini (profondeur inversée dans tous les cas).
 bool creer_contexte(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, bool infini, bool non_lineaire) {
@@ -234,6 +401,16 @@ bool creer_contexte(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, bool inf
     ffxOverrideVersion ov{};
     ov.header.type = FFX_API_DESC_TYPE_OVERRIDE_VERSION;
     ov.versionId = g.version_id;
+#ifndef _WIN32
+    // Linux : la bibliothèque Linux du FSR cherche l'ancienne description du périphérique Vulkan (celle du FSR 3.1.4),
+    // pas ffxCreateBackendVKDesc : sans elle, elle ne trouve pas de périphérique et la création rend
+    // FFX_API_RETURN_ERROR_PARAMETER (code 6). Les deux sont chaînées, la nouvelle d'abord (comme Longshot).
+    ffxCreateBackendVKDesc_DEPRECATED ancien{};
+    ancien.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_DEPRECATED;
+    ancien.vkDevice = g.dc.vkDevice;
+    ancien.vkPhysicalDevice = g.dc.vkPhysicalDevice;
+    ancien.vkDeviceProcAddr = g.dc.vkDeviceProcAddr;
+#endif
     // essais : version imposée puis choix de l'API, avec puis sans la version de l'en-tête (fournisseur plus ancien)
     ffxReturnCode_t r = FFX_API_RETURN_ERROR;
     ffxContext ctx = nullptr;
@@ -244,6 +421,12 @@ bool creer_contexte(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, bool inf
         be.header.pNext = avec_ver ? &ver.header : (impose ? &ov.header : nullptr);
         ver.header.pNext = impose ? &ov.header : nullptr;
         ov.header.pNext = nullptr;
+#ifndef _WIN32
+        ancien.header.pNext = nullptr;
+        ffxApiHeader* fin = &cu.header;
+        while (fin->pNext) fin = fin->pNext;
+        fin->pNext = &ancien.header;
+#endif
         ctx = nullptr;
         r = g.creer(&ctx, &cu.header, nullptr);
         if (r != FFX_API_RETURN_OK) {
@@ -297,11 +480,24 @@ double echelle() {
 
 bool prevu() { return mode_demande() != 0; }
 
-bool init(VkPhysicalDevice pd, VkDevice dev, PFN_vkGetDeviceProcAddr gdpa) {
+void fp8_actif() {
+#ifndef _WIN32
+    g.fp8 = true;
+#endif
+}
+
+bool init(VkInstance inst, VkPhysicalDevice pd, VkDevice dev, PFN_vkGetInstanceProcAddr gipa,
+          PFN_vkGetDeviceProcAddr gdpa) {
     if (!mode_demande() || !charger()) return false;
     g.dc.vkDevice = dev;
     g.dc.vkPhysicalDevice = pd;
     g.dc.vkDeviceProcAddr = gdpa;
+#ifndef _WIN32
+    g.inst = inst;
+    g.gipa = gipa;
+#else
+    (void)inst, (void)gipa;
+#endif
     choisir_version();
     g.pret = true;
     snprintf(g.desc, sizeof g.desc, "AMD FSR");
@@ -383,6 +579,11 @@ bool evaluer(VkCommandBuffer cb, const dlss::Evaluation& e, uint64_t serie) {
     d.depth = ressource(e.profondeur, FFX_API_RESOURCE_STATE_COMPUTE_READ, false);
     d.motionVectors = ressource(e.vecteurs, FFX_API_RESOURCE_STATE_COMPUTE_READ, false);
     d.output = ressource(e.sortie, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS, true);
+#ifndef _WIN32
+    if (exposition(cb)) d.exposure = ressource(dlss::Image{g.expo, VK_NULL_HANDLE, VK_FORMAT_R32_SFLOAT,
+                                                           VK_IMAGE_ASPECT_COLOR_BIT, 1, 1},
+                                               FFX_API_RESOURCE_STATE_COMPUTE_READ, false);
+#endif
     d.jitterOffset = {e.gigue[0], e.gigue[1]};
     d.motionVectorScale = {e.echelle_mv[0], e.echelle_mv[1]};
     d.renderSize = {e.rw, e.rh};

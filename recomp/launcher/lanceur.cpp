@@ -680,6 +680,7 @@ void reglages_lire() {
         else if (k == "window_mode") g.reglages.sans_bordure = !(v == "windowed" || v == "window" || v == "fenetre");
         else if (k == "language") g.reglages.langue = v.empty() ? "auto" : v;
         else if (k == "vibration") g.reglages.vibration = std::clamp(atoi(v.c_str()), 0, 100);
+        else if (k == "fsr4_library") g.reglages.fsr4_lib = wide(v);
         else if (k == "volumetric_fog") g.reglages.brouillard = !(v == "false" || v == "0" || v == "off" || v == "non");
         else if (k == "mouse_keyboard") lire_bool(v, &g.reglages.souris);
         else if (k == "mouse_speed") {
@@ -735,6 +736,7 @@ void reglages_ecrire() {
     };
 #ifndef _WIN32
     cles.push_back({"volumetric_fog", g.reglages.brouillard ? "true" : "false"});   // page Graphismes (Linux)
+    cles.push_back({"fsr4_library", utf8(g.reglages.fsr4_lib)});                    // page Graphismes (Linux)
 #endif
     // réglages du mode souris (vitesse, entrées) : seulement s'il est mis, ou s'ils sont déjà dans le fichier (le jeu a
     // les mêmes valeurs par défaut)
@@ -928,6 +930,19 @@ void choisir_copie() {
         }
     }
     d->Release();
+#endif
+}
+
+// Linux : bibliothèque FSR 4 du joueur (2026-12-01). Seul un fichier .so est proposé ; le jeu vérifie à son lancement
+// qu'il s'ouvre et offre l'API du FSR (fsr.cpp, charger), et le journal du jeu dit pourquoi sinon.
+void choisir_fsr4() {
+#ifndef _WIN32
+    const std::wstring p = plat_choisir_fichier(g.hwnd, T("dialogue_fsr4"), T("filtre_so"), "so",
+                                                g.reglages.fsr4_lib.empty() ? std::wstring() : parent(g.reglages.fsr4_lib));
+    if (p.empty()) return;
+    g.reglages.fsr4_lib = p;
+    reglages_ecrire();
+    jlog(L"FSR 4 library: %ls", p.c_str());
 #endif
 }
 
@@ -1882,6 +1897,12 @@ void action(int z) {
     case Z_FSRV_D: cycler(g.reglages.fsr_version, {0, 4, 3}, z == Z_FSRV_D ? 1 : -1); reglages_ecrire(); return;
     case Z_BROUIL_G:
     case Z_BROUIL_D: g.reglages.brouillard = !g.reglages.brouillard; reglages_ecrire(); return;
+    case Z_FSR4_LIB: choisir_fsr4(); return;
+    case Z_FSR4_EFFACER:
+        g.reglages.fsr4_lib.clear();
+        reglages_ecrire();
+        jlog(L"FSR 4 library: none");
+        return;
     case Z_GPU_G:
     case Z_GPU_D: {   // Automatique, puis chaque carte (nom complet dans recomp.ini)
         if (!g.cartes_pretes.load(std::memory_order_acquire) || g.cartes.empty()) return;

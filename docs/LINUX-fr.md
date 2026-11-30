@@ -34,6 +34,13 @@ encore : le pilote Linux relit les pages d'un import de mémoire hôte à chaque
 plage inaccessible fait échouer la soumission (DEVICE LOST au retour au menu). Ces pages sont seulement vidées
 (`MADV_DONTNEED`, elles se relisent à zéro). `RECOMP_UNMAP_PINNED_OLD=1` : ancien comportement (toute la plage inaccessible).
 
+Cette relecture coûte à chaque soumission en proportion de toute la mémoire importée (`hmm_range_fault` dans le noyau ;
+RADV met chaque import dans chaque soumission), que l'image la lise ou non. Avec `memory_saver = false`, les pools
+étaient importés en entier comme en 1.0.2 : 10,1 Go en jeu, 45 img/s au lieu de 165 dans Corneria (RX 9070 XT, Mesa
+26.3.1, noyau 7.3.6), le fil du GPU à 90 % dans le noyau (issue n° 67). Sous Linux, ils sont maintenant importés par
+fenêtres de 32 Mo dans les deux modes (0,6 Go, mêmes images/s qu'avec `memory_saver = true`) ; `memory_saver = false`
+garde le reste (tout engagé d'avance, rien n'est rendu). `RECOMP_IMPORT_WHOLE=1` : pools en entier (ancien comportement).
+
 Les nombres s'écrivent toujours avec un point. Sur un système qui n'est pas en anglais (`fr_FR`…), SDL passe un moment
 la locale du processus à celle du système sous X11, et l'échelle du rendu s'écrivait alors `1,0000` dans les réglages du
 moteur, qu'il ne sait pas lire : scène 3D noire, interface seule. Le jeu pose `LC_NUMERIC=C` au démarrage (avant SDL), et

@@ -797,7 +797,11 @@ void settings_init(int argc, char** argv) {
     HLOG("cfg", "frame pacing: %s", s.frame_pacing ? "on (each frame shown at a fixed instant)"
                                                    : "off (each frame shown as soon as it is ready, as up to 1.1.0)");
     HLOG("cfg", "memory saver: %s", s.memory_saver ? "on (game memory committed on demand, pools imported by windows)"
+#ifdef _WIN32
                                                    : "off (as in 1.0.2: full commit, whole pools imported)");
+#else
+                                                   : "off (as in 1.0.2: full commit, nothing given back)");
+#endif
     HLOG("cfg", "texture data released after upload: %s; shaders prepared at first use: %s; empty game pages given "
                 "back: %s; forgotten game pages put in the temporary file: %s", s.texture_release ? "on" : "off",
          s.shaders_on_demand ? "on" : "off", s.zero_page_release ? "on" : "off", s.cold_page_release ? "on" : "off");

@@ -44,7 +44,9 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -497,35 +499,53 @@ uint64_t stick_dirs(int32_t x, int32_t y, uint64_t base) {
     return b;
 }
 
+// noms des boutons de RECOMP_KEY_SCRIPT et de RECOMP_INPUT_RECORD ; LSL/LSU/LSR/LSD (RS…) : stick gauche (droit)
+// penché à fond à gauche, en haut, à droite, en bas
+const struct { const char* n; uint64_t b; } kNomsBoutons[] = {
+    {"A", BTN_A}, {"B", BTN_B}, {"X", BTN_X}, {"Y", BTN_Y}, {"L", BTN_L}, {"R", BTN_R}, {"ZL", BTN_ZL},
+    {"ZR", BTN_ZR}, {"PLUS", BTN_PLUS}, {"MINUS", BTN_MINUS}, {"LEFT", BTN_LEFT}, {"UP", BTN_UP},
+    {"RIGHT", BTN_RIGHT}, {"DOWN", BTN_DOWN}, {"LSTICK", BTN_LSTICK}, {"RSTICK", BTN_RSTICK},
+    {"LSL", BTN_LS_LEFT}, {"LSU", BTN_LS_LEFT << 1}, {"LSR", BTN_LS_LEFT << 2}, {"LSD", BTN_LS_LEFT << 3},
+    {"RSL", BTN_RS_LEFT}, {"RSU", BTN_RS_LEFT << 1}, {"RSR", BTN_RS_LEFT << 2}, {"RSD", BTN_RS_LEFT << 3}};
+
 // RECOMP_KEY_SCRIPT="40:A,44:-A,50.5:PLUS,50.6:-PLUS" : boutons appuyés (nom) puis relâchés (-nom) aux
 // instants donnés, en secondes depuis la première lecture des entrées (comme EDEN_NX2_KEY_SCRIPT de
 // Lichii, avec des noms de boutons). Ex. : tenir A 4 s pendant une cinématique la passe.
+// RECOMP_KEY_SCRIPT=@fichier : le script est lu dans ce fichier (celui qu'écrit RECOMP_INPUT_RECORD).
 uint64_t key_script_buttons(uint64_t ms) {
     struct Ev { uint64_t ms; uint64_t bit; bool down; };
     static const std::vector<Ev> evs = [] {
         std::vector<Ev> v;
         const char* s = getenv("RECOMP_KEY_SCRIPT");
         if (!s) return v;
-        static const struct { const char* n; uint64_t b; } names[] = {
-            {"A", BTN_A}, {"B", BTN_B}, {"X", BTN_X}, {"Y", BTN_Y}, {"L", BTN_L}, {"R", BTN_R}, {"ZL", BTN_ZL},
-            {"ZR", BTN_ZR}, {"PLUS", BTN_PLUS}, {"MINUS", BTN_MINUS}, {"LEFT", BTN_LEFT}, {"UP", BTN_UP},
-            {"RIGHT", BTN_RIGHT}, {"DOWN", BTN_DOWN}, {"LSTICK", BTN_LSTICK}, {"RSTICK", BTN_RSTICK}};
         std::string all(s), item;
+        if (!all.empty() && all[0] == '@') {
+            all.clear();
+            if (FILE* f = fopen(s + 1, "rb")) {
+                char buf[4096];
+                for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) all.append(buf, n);
+                fclose(f);
+            } else {
+                HLOG("input", "RECOMP_KEY_SCRIPT: cannot open %s", s + 1);
+            }
+        }
         size_t pos = 0;
         while (pos <= all.size()) {
             size_t c = all.find(',', pos);
             item = all.substr(pos, c == std::string::npos ? std::string::npos : c - pos);
             pos = c == std::string::npos ? all.size() + 1 : c + 1;
+            item.erase(std::remove_if(item.begin(), item.end(), [](char ch) { return isspace((unsigned char)ch); }),
+                       item.end());
             const size_t colon = item.find(':');
             if (colon == std::string::npos) continue;
             const double t = atof(item.substr(0, colon).c_str());
             std::string name = item.substr(colon + 1);
             const bool down = name.empty() || name[0] != '-';
             if (!down) name = name.substr(1);
-            for (auto& n : names)
+            for (auto& n : kNomsBoutons)
                 if (name == n.n) v.push_back({(uint64_t)(t * 1000.0), n.b, down});
         }
-        std::sort(v.begin(), v.end(), [](const Ev& a, const Ev& b) { return a.ms < b.ms; });
+        std::stable_sort(v.begin(), v.end(), [](const Ev& a, const Ev& b) { return a.ms < b.ms; });
         HLOG("input", "RECOMP_KEY_SCRIPT: %zu events", v.size());
         return v;
     }();
@@ -535,6 +555,24 @@ uint64_t key_script_buttons(uint64_t ms) {
         held = e.down ? (held | e.bit) : (held & ~e.bit);
     }
     return held;
+}
+
+// RECOMP_INPUT_RECORD=fichier : chaque bouton (et direction de stick, seuil à mi-course) appuyé ou relâché par le
+// joueur est écrit au format de RECOMP_KEY_SCRIPT, au même instant de référence ; rejoué avec
+// RECOMP_KEY_SCRIPT=@fichier. Seulement les entrées données au jeu (pas celles du menu en jeu).
+void input_record(uint64_t ms, uint64_t buttons) {
+    static FILE* f = [] {
+        const char* path = getenv("RECOMP_INPUT_RECORD");
+        FILE* out = path && *path ? fopen(path, "w") : nullptr;
+        if (path && *path) HLOG("input", "RECOMP_INPUT_RECORD: %s%s", path, out ? "" : " (cannot open)");
+        return out;
+    }();
+    static uint64_t prev = 0;
+    if (!f || buttons == prev) return;
+    for (auto& n : kNomsBoutons)
+        if ((buttons ^ prev) & n.b) fprintf(f, "%.3f:%s%s,\n", ms / 1000.0, buttons & n.b ? "" : "-", n.n);
+    fflush(f);   // le jeu est souvent quitté par un signal : rien ne doit rester dans le tampon
+    prev = buttons;
 }
 
 }  // namespace
@@ -656,8 +694,15 @@ HostPad host_poll_input() {
     static const long press_until = getenv("RECOMP_AUTOPRESS_UNTIL") ? atol(getenv("RECOMP_AUTOPRESS_UNTIL")) : -1;
     static const uint64_t t_first = GetTickCount64();
     bool pressing = autopress || (press_until >= 0 && GetTickCount64() - t_first < (uint64_t)press_until * 1000);
+    const uint64_t ms = GetTickCount64() - t_first;
+    input_record(ms, p.buttons | stick_dirs(p.lx, p.ly, BTN_LS_LEFT) | stick_dirs(p.rx, p.ry, BTN_RS_LEFT));
     if (pressing && (GetTickCount64() % 2000) < 100) p.buttons |= BTN_A;
-    p.buttons |= key_script_buttons(GetTickCount64() - t_first);
+    const uint64_t script = key_script_buttons(ms);
+    p.buttons |= script & ~((BTN_LS_LEFT | BTN_RS_LEFT) * 0xF);
+    // directions de stick du script : stick penché à fond, sauf si le joueur le penche déjà
+    auto dir = [&](uint64_t base, int i) { return (script & base << i) != 0; };
+    if (!p.lx && !p.ly) p.lx = axis(dir(BTN_LS_LEFT, 0), dir(BTN_LS_LEFT, 2)), p.ly = axis(dir(BTN_LS_LEFT, 3), dir(BTN_LS_LEFT, 1));
+    if (!p.rx && !p.ry) p.rx = axis(dir(BTN_RS_LEFT, 0), dir(BTN_RS_LEFT, 2)), p.ry = axis(dir(BTN_RS_LEFT, 3), dir(BTN_RS_LEFT, 1));
     p.buttons |= stick_dirs(p.lx, p.ly, BTN_LS_LEFT) | stick_dirs(p.rx, p.ry, BTN_RS_LEFT);
     return p;
 }

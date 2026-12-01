@@ -41,10 +41,14 @@ l'échelle du rendu est écrite en entiers. `RECOMP_NUMERIC_LOCALE=1` : ancien c
 
 `memcmp` et `bcmp` viennent du runtime (`memcmp_linux.cpp`, AVX2) : ceux du compiler_rt de zig, liés à la place de ceux
 de la glibc, comparent octet par octet. Dans les scènes à 3 700 dessins par image, ils prenaient 39 % du fil du GPU
-(comparaisons des caches de `draw`), qui dépassait alors la période d'écran à 165 Hz. Trois images en attente
-d'affichage au lieu de deux (`RECOMP_FRAMES_IN_FLIGHT`) : avec deux, une image prête juste après un vblank virtuel
-garde sa place jusqu'au suivant, et le jeu peut rester dans ce rythme (une image sur deux à deux périodes). Mesuré à
-Meteo, 165 Hz : 162,0 → 164,5 img/s en moyenne, pire tranche de 10 s 151,7 → 163,2, pour une image de latence de plus.
+(comparaisons des caches de `draw`), qui dépassait alors la période d'écran à 165 Hz.
+
+Sur toutes les plateformes, une image qui attendait son vblank virtuel (`frame_pacing`) puis sa présentation comptait
+deux fois pour l'acquisition de la fenêtre (`nvn_gpu.cpp`) : avec deux images en vol, le jeu ne pouvait pas commencer la
+suivante avant ce vblank, et pouvait rester dans un rythme où une image sur deux durait deux périodes. Elle ne compte
+plus qu'une fois, et on reste à deux images en vol par défaut (`RECOMP_FRAMES_IN_FLIGHT`). Mesuré à Meteo, 165 Hz, avec
+les deux correctifs : 162,0 → 164,6 img/s en moyenne, pire tranche de 10 s 151,7 → 163,8, images en retard 1,9 → 0,3 %.
+Trois images en vol coûtaient environ 10 % à 120 Hz chez un testeur (processeur plus lent, `memory_saver`).
 
 ## Construire l'AppImage
 

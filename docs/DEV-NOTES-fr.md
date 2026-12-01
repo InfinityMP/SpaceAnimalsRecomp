@@ -375,7 +375,7 @@ python link.py                                   # après modification du runtim
 | `RECOMP_REFRESH` | remplace `refresh_rate` de `recomp.ini` (Hz) |
 | `RECOMP_NATIVE_RES` | remplace `native_resolution` de `recomp.ini` (`0` : rendu à 50 % comme la console) |
 | `RECOMP_CVARS="nom=valeur;…"` | variables du moteur ajoutées à `veclipse_build.cvar` |
-| `RECOMP_FRAMES_IN_FLIGHT` | images en attente d'affichage avant blocage de l'acquisition (2 par défaut sous Windows, 3 sous Linux) |
+| `RECOMP_FRAMES_IN_FLIGHT` | images en attente d'affichage avant blocage de l'acquisition (2 par défaut) |
 | `RECOMP_NO_VSYNC_EMU=1` | pas de contre-pression au vblank virtuel (cadence libre) |
 | `RECOMP_FH_MODE=9` | `ListFrameHistory` vide (régulateur du moteur en boucle ouverte) |
 | `RECOMP_PERF=1` | temps par image : présentation, thread GPU, opérations, étapes de `draw`, attentes de syncs ; temps GPU réel par image (moyenne, maximum, images au-delà d'une période d'écran) |

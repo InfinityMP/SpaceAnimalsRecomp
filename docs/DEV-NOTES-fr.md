@@ -1878,7 +1878,9 @@ car il est impossible d'allouer davantage de mémoire ». C'est la mémoire vali
   réservation (`mem_commit_lazy`), pools importés en entier, sans budget ni éviction, et tous importés au premier
   calcul à mémoire globale (`import_all_pools`). C'est le recours d'un joueur chez qui la nouvelle gestion poserait un
   problème ; le launcher garde cette ligne quand il réécrit `recomp.ini`. Les shaders sont les mêmes dans les deux
-  modes.
+  modes. Sous Linux, les pools restent importés par fenêtres même avec `false` (`imports_entiers`, issue n° 67 : amdgpu
+  relit à chaque soumission toute la mémoire importée, 10,1 Go en entier → 45 img/s au lieu de 165 ; voir
+  `LINUX-fr.md`) ; `RECOMP_IMPORT_WHOLE=1` les importe en entier.
 - **Pistes pour réduire encore** : plafond des images sans objet (`UNREF_CAP`, 1,5 Go), pages des textures rendues au
   système après leur envoi au GPU, shaders créés à la demande plutôt qu'au démarrage.
 

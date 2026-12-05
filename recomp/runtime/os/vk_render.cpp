@@ -1266,6 +1266,26 @@ bool init(HWND hwnd) {
 constexpr uint64_t IMPORT_CELL = 32ull << 20;        // fenêtre d'un grand pool
 constexpr uint64_t IMPORT_WHOLE_MAX = 64ull << 20;   // pools importés en entier jusqu'à cette taille
 
+// Pools importés en entier, comme jusqu'à la 1.0.2 (memory_saver = false). Sous Linux, amdgpu relit à chaque soumission
+// toutes les pages de toute la mémoire hôte importée (hmm_range_fault ; RADV met chaque import dans chaque soumission
+// dès que les adresses GPU des tampons sont utilisées) : le coût de chaque image suit la taille importée, pas ce que
+// l'image lit. Mesuré sur RX 9070 XT, Mesa 26.3.1, noyau 7.3.6 (Corneria, issue n° 67) : 10,1 Go importés en entier
+// → 45 images/s, le fil du GPU à 90 % dans le noyau ; par fenêtres, 0,6 Go → 165 images/s. Sous Linux, les fenêtres
+// servent donc aussi sans memory_saver (rien n'est rendu pour autant : pas de budget) ;
+// RECOMP_IMPORT_WHOLE=1 : pools en entier (essais). Windows ne change pas.
+bool imports_entiers() {
+    static const bool entiers = [] {
+        if (settings().memory_saver) return false;
+#ifdef _WIN32
+        return true;
+#else
+        const char* e = getenv("RECOMP_IMPORT_WHOLE");
+        return e && *e && *e != '0';
+#endif
+    }();
+    return entiers;
+}
+
 // Budget des imports : RECOMP_IMPORT_MAX_MO (essais), sinon 40 % de la RAM du PC.
 uint64_t import_budget() {
     static const uint64_t budget = [] {
@@ -1433,7 +1453,7 @@ PoolBuf* find_import(uint64_t addr, uint64_t size) {
     const uint64_t pbase = found.storage & ~(g.host_align - 1);
     const uint64_t pend = (found.storage + found.size + g.host_align - 1) & ~(g.host_align - 1);
     uint64_t base = pbase, end = pend;
-    if (settings().memory_saver && pend - pbase > IMPORT_WHOLE_MAX) {   // grand pool : les fenêtres de 32 Mo touchées
+    if (!imports_entiers() && pend - pbase > IMPORT_WHOLE_MAX) {   // grand pool : les fenêtres de 32 Mo touchées
         base = std::max(pbase, addr & ~(IMPORT_CELL - 1));
         end = std::min(pend, (addr + size + IMPORT_CELL - 1) & ~(IMPORT_CELL - 1));
     }
@@ -1716,8 +1736,8 @@ void glob_creer_retour() {
     g.fb_dev = vkGetBufferDeviceAddress(g.dev, &dai);
 }
 
-// memory_saver = false (recomp.ini) : comme jusqu'à la 1.0.2, tous les pools NVN sont importés en entier au premier
-// calcul à mémoire globale, puis à chaque nouveau pool.
+// Pools en entier (imports_entiers : memory_saver = false sous Windows) : comme jusqu'à la 1.0.2, tous les pools NVN
+// sont importés en entier au premier calcul à mémoire globale, puis à chaque nouveau pool.
 void import_all_pools() {
     const auto v = nvn_pool_plages();
     static size_t last = 0;
@@ -1728,8 +1748,14 @@ void import_all_pools() {
 
 void imports_init() {
     glob_creer_retour();
-    if (!settings().memory_saver) {
+    if (imports_entiers()) {
         HLOG("vk", "game memory imports: memory saver off (recomp.ini), whole pools as in 1.0.2, no budget");
+        return;
+    }
+    if (!settings().memory_saver) {
+        HLOG("vk", "game memory imports: memory saver off (recomp.ini), windows of %llu MB on demand (whole pools up "
+                   "to %llu MB), no budget; RECOMP_IMPORT_WHOLE=1 for whole pools as in 1.0.2",
+             (unsigned long long)(IMPORT_CELL >> 20), (unsigned long long)(IMPORT_WHOLE_MAX >> 20));
         return;
     }
     HLOG("vk", "game memory imports: windows of %llu MB on demand (whole pools up to %llu MB), "
@@ -8109,7 +8135,7 @@ void dispatch(const nvn::GfxState& s, uint32_t gx, uint32_t gy, uint32_t gz) {
                 glob_retour();
                 // RECOMP_GLOB_RETOUR_SEUL=1 (essai) : ni pré-import ni balayage, le tampon de retour fait tout le travail
                 static const bool retour_seul = getenv("RECOMP_GLOB_RETOUR_SEUL") != nullptr;
-                const bool tout = !settings().memory_saver;   // comme en 1.0.2 : tous les pools, en entier
+                const bool tout = imports_entiers();   // comme en 1.0.2 : tous les pools, en entier
                 if (tout) import_all_pools();
                 const auto plages = retour_seul || tout ? std::vector<std::pair<uint64_t, uint64_t>>() : nvn_pool_plages();
                 for (uint32_t k = 0; !retour_seul && k < (uint32_t)std::max(0, cs->c0[0]) && k < 32; k++) {

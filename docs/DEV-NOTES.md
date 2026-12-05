@@ -1887,7 +1887,9 @@ allocated). It was the PC's commit (RAM + page file) that was full, not a render
   committed at reservation (`mem_commit_lazy`), pools imported whole, with no budget and no eviction, and all imported
   at the first compute dispatch using global memory (`import_all_pools`). It is the fallback for a player for whom the
   new memory management would cause a problem; the launcher keeps this line when it rewrites `recomp.ini`. The shaders
-  are the same in both modes.
+  are the same in both modes. On Linux, pools stay imported by windows even with `false` (`imports_entiers`, issue
+  #67: amdgpu re-reads all the imported memory at every submission, 10.1 GB whole → 45 fps instead of 165; see
+  `LINUX.md`); `RECOMP_IMPORT_WHOLE=1` imports them whole.
 - **Leads for reducing further**: cap on unreferenced images (`UNREF_CAP`, 1.5 GB), texture pages returned to the
   system once they have been sent to the GPU, shaders created on demand rather than at startup.
 

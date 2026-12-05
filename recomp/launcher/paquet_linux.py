@@ -303,7 +303,9 @@ def sources(app):
 
 def outils(dest, sr, cache):
     import plateforme
-    subprocess.run([sys.executable, os.path.join(LANCEUR, "outils.py"), "--dest", dest, "--garder-archives"], check=True)
+    # (avec SDL3 de la racine système : en-têtes et bibliothèque, outils.poser_sdl3)
+    subprocess.run([sys.executable, os.path.join(LANCEUR, "outils.py"), "--dest", dest, "--garder-archives",
+                    "--sysroot", sr], check=True)
     # archives gardées dans le cache, pas dans l'AppImage
     arch = os.path.join(dest, "_archives")
     if os.path.isdir(arch):
@@ -311,21 +313,9 @@ def outils(dest, sr, cache):
         for f in os.listdir(arch):
             shutil.move(os.path.join(arch, f), os.path.join(cache, "archives", f))
         os.rmdir(arch)
-    # SDL3 : en-têtes (runtime/os) et bibliothèque (le jeu la trouve par son chemin relatif, link.py)
-    sdl = os.path.join(dest, "sdl3")
-    shutil.rmtree(sdl, ignore_errors=True)
-    shutil.copytree(os.path.join(sr, "usr", "local", "include", "SDL3"), os.path.join(sdl, "include", "SDL3"))
-    os.makedirs(os.path.join(sdl, "lib"))
-    shutil.copy2(trouver_lib(sr, "libSDL3.so.0"), os.path.join(sdl, "lib", "libSDL3.so.0"))
-    os.symlink("libSDL3.so.0", os.path.join(sdl, "lib", "libSDL3.so"))
-    lic = os.path.join(sr, "usr", "local", "share", "doc", "SDL3", "LICENSE.txt")
-    if os.path.exists(lic):
-        shutil.copy2(lic, os.path.join(sdl, "LICENSE.txt"))
     # zig se lance par « c++ » (plateforme.zig_cxx) : le script est posé ici, l'image montée est en lecture seule
     if not plateforme.enveloppe_zig(os.path.join(dest, "zig", "zig")):
         sys.exit("script c++ de zig non posé")
-    with open(os.path.join(dest, "LISEZMOI.txt"), "a", encoding="utf-8") as f:
-        f.write("sdl3 : SDL 3 de la racine système de construction (Steam Runtime « sniper », sysroot_linux.py)\n  licence : zlib\n\n")
 
 
 def controle(app):

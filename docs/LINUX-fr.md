@@ -79,6 +79,18 @@ comme sous Windows, et le dock montre celle de l'application active. DÉSINSTALL
 
 Pour le launcher seul : `python3 recomp/launcher/construire.py --sysroot <sysroot>` (écrit `lanceur` à la racine).
 
+### Depuis le dépôt (développement)
+
+Sans AppImage, la même racine système fournit SDL3 (en-têtes et `libSDL3.so`), que `outils.py --sysroot` copie dans
+`recomp/outils/sdl3` ; sans elle, l'édition de liens du jeu échoue (`'SDL3/SDL.h' file not found`) :
+
+```sh
+python3 recomp/launcher/sysroot_linux.py build/sysroot      # une fois
+python3 recomp/launcher/outils.py --sysroot build/sysroot   # Python, zig, glslang, DLSS et SDL3 dans recomp/outils
+python3 recomp/launcher/construire.py --sysroot build/sysroot
+recomp/outils/python/bin/python3 -u recomp/launcher/preparer.py --copie "<votre copie>.nup"   # Python fourni (zstandard)
+```
+
 ## Limites connues
 
 - Mise à jour et déplacement depuis le launcher : désactivés (l'AppImage se remplace d'un bloc). La désinstallation passe

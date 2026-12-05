@@ -2,7 +2,10 @@
 """Télécharge les outils de construction fournis avec le paquet, depuis leurs sources officielles, et vérifie leur
 empreinte SHA-256 (publiée par python.org, PyPI et GitHub) : rien d'autre à installer pour le joueur.
 
-  python outils.py [--dest <dossier>] [--garder-archives] [--complet]
+  python outils.py [--dest <dossier>] [--garder-archives] [--complet] [--sysroot <racine système>]
+
+Linux : SDL3 ne se télécharge pas, elle vient de la racine système de construction (sysroot_linux.py) : --sysroot
+la pose dans <dest>/sdl3 (en-têtes et libSDL3.so), sans quoi link.py ne trouve pas « SDL3/SDL.h ».
 
 GCC et glslang sont réduits aux fichiers que la construction utilise (voir GARDER_GCC), sauf avec --complet.
 
@@ -99,7 +102,7 @@ OUTILS = [
 # pas de version embarquable pour Linux), les mêmes modules en roues manylinux, zig (clang et la bibliothèque C++ de
 # LLVM, avec les en-têtes de la glibc : un seul compilateur pour le code généré, le runtime et l'édition de liens) et
 # glslang. SDL3 (en-têtes et libSDL3.so) vient de la racine système de construction (Steam Runtime « sniper ») et est
-# posée par paquet_linux.py. DLSS : libnvidia-ngx-dlss.so du même SDK. Pas de FSR ni de GCC.
+# posée par poser_sdl3 (--sysroot : paquet_linux.py, ou un arbre de développement). DLSS : libnvidia-ngx-dlss.so du même SDK. Pas de FSR ni de GCC.
 _PBS = "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/"
 _PYPI = "https://files.pythonhosted.org/packages/"
 _SP = "python/lib/python3.13/site-packages"
@@ -338,6 +341,27 @@ def regler_python(dossier):
     os.makedirs(os.path.join(dossier, "Lib", "site-packages"), exist_ok=True)
 
 
+def poser_sdl3(dest, sr):
+    """Linux : en-têtes (runtime/os) et bibliothèque de SDL3 (le jeu la trouve par son chemin relatif, link.py), copiés
+    de la racine système de construction (sysroot_linux.py), pour l'AppImage (paquet_linux.py) comme pour un arbre de
+    développement (recomp/outils)."""
+    inc = os.path.join(sr, "usr", "local", "include", "SDL3")
+    lib = next((os.path.realpath(p) for p in (os.path.join(sr, d, "libSDL3.so.0") for d in
+                ("usr/local/lib", "usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu")) if os.path.exists(p)), None)
+    if not os.path.isdir(inc) or not lib:
+        sys.exit(f"SDL3 absente de {sr} (en-têtes usr/local/include/SDL3, libSDL3.so.0) : voir sysroot_linux.py")
+    sdl = os.path.join(dest, "sdl3")
+    shutil.rmtree(sdl, ignore_errors=True)
+    shutil.copytree(inc, os.path.join(sdl, "include", "SDL3"))
+    os.makedirs(os.path.join(sdl, "lib"))
+    shutil.copy2(lib, os.path.join(sdl, "lib", "libSDL3.so.0"))
+    os.symlink("libSDL3.so.0", os.path.join(sdl, "lib", "libSDL3.so"))
+    lic = os.path.join(sr, "usr", "local", "share", "doc", "SDL3", "LICENSE.txt")
+    if os.path.exists(lic):
+        shutil.copy2(lic, os.path.join(sdl, "LICENSE.txt"))
+    print(f"sdl3 (from {sr})\n  installed in {sdl}", flush=True)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
@@ -347,6 +371,7 @@ def main():
     ap.add_argument("--complet", action="store_true", help="garder tout GCC et glslang (gdb… : développement)")
     ap.add_argument("--niveau", action="store_true",
                     help="remplacer aussi une archive précédente encore acceptée (compilateur sans Clang de la 1.0.2)")
+    ap.add_argument("--sysroot", help="Linux : racine système de construction (sysroot_linux.py) d'où copier SDL3")
     a = ap.parse_args()
     dest = os.path.abspath(a.dest)
     archives = os.path.join(dest, "_archives")
@@ -403,6 +428,13 @@ def main():
         with open(marque, "w", encoding="utf-8") as f:
             f.write(o["sha256"] + "\n")
         print(f"  installed in {cible}", flush=True)
+    # Linux : SDL3 de la racine système (sans elle, link.py échoue sur « SDL3/SDL.h »)
+    sdl3 = bool(a.sysroot) and sys.platform.startswith("linux")
+    if sdl3:
+        poser_sdl3(dest, os.path.abspath(a.sysroot))
+    elif sys.platform.startswith("linux") and not os.path.isdir(os.path.join(dest, "sdl3", "include")):
+        print("sdl3: not installed (needed to build the game): run again with --sysroot <sysroot from sysroot_linux.py>",
+              flush=True)
     with open(os.path.join(dest, "LISEZMOI.txt"), "w", encoding="utf-8-sig", newline="\r\n") as f:
         f.write("Outils de construction fournis avec le launcher (téléchargés depuis leurs sources officielles,\n"
                 "empreintes SHA-256 vérifiées par recomp/launcher/outils.py). GCC et glslang sont réduits aux fichiers\n"
@@ -414,6 +446,9 @@ def main():
                 f.write(f"{o['nom']} : archive précédente gardée (SHA-256 {gardes[o['nom']]}), même source, sans Clang ;\n"
                         f"  licence : {o['licence']}\n  version actuelle, installée par « outils.py --niveau » :\n")
             f.write(f"{o['nom']} {o['version']}\n  source : {o['url']}\n  SHA-256 : {o['sha256']}\n  licence : {o['licence']}\n\n")
+        if sdl3:
+            f.write("sdl3 : SDL 3 de la racine système de construction (Steam Runtime « sniper », sysroot_linux.py)\n"
+                    "  licence : zlib\n\n")
     if not a.garder_archives:
         shutil.rmtree(archives, ignore_errors=True)
     print("tools ready", flush=True)

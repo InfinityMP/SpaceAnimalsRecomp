@@ -16,5 +16,7 @@ lanceur.ini
 maj/
 *.log
 dist/
+# racine système de construction Linux (docs/LINUX.md : sysroot_linux.py build/sysroot)
+/build/
 __pycache__/
 *.pyc

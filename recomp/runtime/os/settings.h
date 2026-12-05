@@ -41,6 +41,9 @@ struct Settings {
     int fsr = 0;
     int fsr_version = 0;
     int fsr_sharpness = 0;   // netteté ajoutée par le FSR (passe RCAS), en % : 0 aucune (par défaut) à 100
+    // Linux : chemin de la bibliothèque FSR 4 fournie par le joueur (amd_fidelityfx_upscaler_vk.so), choisie dans la
+    // page Graphismes du launcher (clé fsr4_library) ; vide : cherchée dans les dossiers habituels (fsr.cpp, chercher)
+    std::string fsr4_library;
     // Carte graphique (clé gpu, écrite par la page Graphismes du launcher ; RECOMP_GPU pour les essais) : « auto », ou
     // un texte contenu dans le nom de la carte voulue (le launcher écrit le nom complet). Choix dans vk_render.cpp
     // (choisir_carte) : la première carte dont le nom le contient ; sinon la carte dédiée qui a le plus de mémoire vidéo.

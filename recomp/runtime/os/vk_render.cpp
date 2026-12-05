@@ -1120,6 +1120,12 @@ bool init(HWND hwnd) {
     f2.features.multiViewport = VK_TRUE;
     f2.features.shaderStorageImageReadWithoutFormat = VK_TRUE;    // GL_EXT_shader_image_load_formatted
     f2.features.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+#ifndef _WIN32
+    // Linux (2026-12-01) : le modèle FP8 du FSR 4 (RDNA 4) passe par les matrices coopératives et les flottants sur
+    // 8 bits ; la bibliothèque Linux du FSR ne peut pas les activer elle-même : sans eux, elle prend le modèle INT8
+    VkPhysicalDeviceCooperativeMatrixFeaturesKHR fsr_cm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
+    VkPhysicalDeviceShaderFloat8FeaturesEXT fsr_f8{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT8_FEATURES_EXT};
+#endif
     if (hwnd && fsr::prevu()) {   // FSR d'AMD (fsr.cpp) : ses shaders prennent, si la carte les offre, les demi-flottants,
         // les entiers courts et le produit scalaire entier (réseau de neurones du FSR 4)
         VkPhysicalDeviceVulkan13Features q13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
@@ -1137,6 +1143,33 @@ bool init(HWND hwnd) {
         HLOG("vk", "FSR: half floats %s, 16-bit integers %s, 16-bit storage %s, integer dot product %s",
              q12.shaderFloat16 ? "yes" : "no", q.features.shaderInt16 ? "yes" : "no",
              q11.storageBuffer16BitAccess ? "yes" : "no", q13.shaderIntegerDotProduct ? "yes" : "no");
+#ifndef _WIN32
+        // RECOMP_FSR_NO_FP8=1 : sans ces extensions (modèle INT8, comme avant ; comparaison)
+        if (has(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME) && has(VK_EXT_SHADER_FLOAT8_EXTENSION_NAME) &&
+            !getenv("RECOMP_FSR_NO_FP8")) {
+            VkPhysicalDeviceFeatures2 q8{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+            q8.pNext = &fsr_cm;
+            fsr_cm.pNext = &fsr_f8;
+            vkGetPhysicalDeviceFeatures2(g.pd, &q8);
+            fsr_cm.pNext = nullptr;
+            if (fsr_cm.cooperativeMatrix && fsr_f8.shaderFloat8 && fsr_f8.shaderFloat8CooperativeMatrix) {
+                dext.push_back(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
+                dext.push_back(VK_EXT_SHADER_FLOAT8_EXTENSION_NAME);
+                fsr_cm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
+                fsr_cm.cooperativeMatrix = VK_TRUE;
+                fsr_f8 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT8_FEATURES_EXT};
+                fsr_f8.shaderFloat8 = VK_TRUE;
+                fsr_f8.shaderFloat8CooperativeMatrix = VK_TRUE;
+                fsr_f8.pNext = f2.pNext;
+                fsr_cm.pNext = &fsr_f8;
+                f2.pNext = &fsr_cm;
+                fsr::fp8_actif();
+                HLOG("vk", "FSR: cooperative matrices and 8-bit floats enabled (FSR 4 FP8 model)");
+            } else {
+                HLOG("vk", "FSR: no 8-bit float matrices on this GPU (FSR 4 INT8 model)");
+            }
+        }
+#endif
     }
     // RECOMP_GPU_DIAG=1 : marqueurs NVIDIA (dernier dessin atteint par le GPU) et rapport de faute à la
     // perte du périphérique
@@ -1199,7 +1232,8 @@ bool init(HWND hwnd) {
     if (!load_device_fns()) return false;
     vkGetDeviceQueue(g.dev, g.qf, 0, &g.q);
     if (avec_dlss) dlss::init(g.inst, g.pd, g.dev, vkGetInstanceProcAddr, vkGetDeviceProcAddr);
-    if (hwnd && !dlss::pret()) fsr::init(g.pd, g.dev, vkGetDeviceProcAddr);   // FSR d'AMD, s'il est demandé (fsr.cpp)
+    if (hwnd && !dlss::pret())   // FSR d'AMD, s'il est demandé (fsr.cpp)
+        fsr::init(g.inst, g.pd, g.dev, vkGetInstanceProcAddr, vkGetDeviceProcAddr);
     VkPhysicalDeviceExternalMemoryHostPropertiesEXT hp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT};
     VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
     p2.pNext = &hp;

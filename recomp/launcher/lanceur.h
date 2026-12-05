@@ -102,6 +102,7 @@ enum Zone : int {
     Z_FSR_G, Z_FSR_D, Z_FSRV_G, Z_FSRV_D,                     // page Graphismes : mode et version du FSR d'AMD
     Z_GPU_G, Z_GPU_D,                                         // page Graphismes : carte graphique
     Z_BROUIL_G, Z_BROUIL_D,                                   // page Graphismes (Linux) : brouillard volumétrique
+    Z_FSR4_LIB, Z_FSR4_EFFACER,                               // page Graphismes (Linux) : bibliothèque FSR 4 du joueur
     Z_DEPLACER, Z_RACCOURCI,                                  // page Réglages : emplacement du jeu, raccourci
     Z_Q_OUI, Z_Q_NON,                                         // question à l'écran : OUI (ou OK), NON
     Z_ONGLET_CLAVIER, Z_ONGLET_MANETTE, Z_PAD_DEFAUT,         // page Contrôles : onglets, manette par défaut
@@ -147,6 +148,9 @@ struct ReglagesJeu {   // recomp.ini du jeu
     // brouillard volumétrique du moteur (volumetric_fog, page Graphismes sous Linux) : coupé, la cinématique du prologue
     // passe de 13-22 à 55-60 img/s sur le Steam Deck
     bool brouillard = true;
+    // Linux : bibliothèque FSR 4 fournie par le joueur (fsr4_library ; vide : aucune), choisie par PARCOURIR sur la page
+    // Graphismes. AMD ne publie pas le FSR pour Linux ; le launcher ne dit pas où la trouver (comme Longshot).
+    std::wstring fsr4_lib;
     // touches du clavier par action (scancodes, 0xE0xx : touche étendue ; 0 : aucune) ; par défaut les positions du jeu
     unsigned touches[NB_TOUCHES] = {0x2E, 0x2D, 0x2F, 0x2C, 0x10, 0x12, 0x13, 0x14, 0x32, 0x31, 0x21, 0x23,
                                     0xE048, 0xE050, 0xE04B, 0xE04D, 0x11, 0x1F, 0x1E, 0x20, 0x17, 0x25, 0x24, 0x26,

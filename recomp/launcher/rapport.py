@@ -120,6 +120,24 @@ CHEMIN = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]):[\\/]+(?:" + _SEG + r"[\\/]+)*(
 SURS = re.compile(r"[A-Za-z]:[\\/]+(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:[\\/]|$)", re.IGNORECASE)
 # tout chemin absolu d'une copie (.nup), même ancienne (« the manifest says … »), jusqu'au premier « .nup »
 NUP = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/][^:*?\"<>|\r\n]*?\.nup(?![A-Za-z0-9])", re.IGNORECASE)
+# Linux : les mêmes, en chemins absolus « /… » (ou « ~/… », le jeu écrit ~ pour le dossier personnel). Un chemin commence
+# à une barre précédée d'une espace, d'un guillemet, d'une parenthèse ou de « = », jamais d'une lettre, d'un chiffre,
+# de « ~ », « < », « > », « / » ou « : » (« 3/5 », « <install>/… », « https://… »). Gardés tels quels : le système
+# (rien de personnel), et les chemins du jeu lui-même (romfs, sauvegarde : « /data/eclipse/… », « /save_game_data.save »),
+# qui ne sont pas des chemins de cette machine. Un chemin de la machine (premier dossier habituel des données :
+# /home, /mnt, /media, /run/media, /srv, /opt…, ou qui existe à la racine) devient <path>, après son premier dossier
+# s'il est un nom générique.
+_AVANT_L = r"(?<![\w.~/<>:-])"
+_SEG_L = r"[^/:*?\"<>|\r\n]+"
+_DERNIER_L = r"[^/:*?\"<>|\r\n\s,;()]+(?: [^/:*?\"<>|\r\n\s,;()]+)*"
+CHEMIN_LINUX = re.compile(_AVANT_L + r"/(?:" + _SEG_L + r"/)*(?:" + _DERNIER_L + r")?")
+SURS_LINUX = re.compile(r"/(?:usr|lib|lib32|lib64|bin|sbin|etc|proc|sys|dev|tmp|snap|nix/store|run/user|var/lib/flatpak)"
+                        r"(?:/|$)")
+RACINES_LINUX = ("mnt", "media", "run", "srv", "opt", "home", "var", "root")
+NUP_LINUX = re.compile(_AVANT_L + r"~?/[^:*?\"<>|\r\n]*?\.nup(?![A-Za-z0-9])", re.IGNORECASE)
+# dossiers personnels d'autres comptes : /home/<user>/… (comme le dossier Users de Windows). Les disques montés au nom
+# d'un compte (udisks : /media/<compte>, /run/media/<compte>) sont d'autres disques : masqués en entier par CHEMIN_LINUX.
+PROFIL_LINUX = re.compile(r"(?<![\w.~/-])(/home/)(?!<user>)([^/\s:*?\"<>|]+)(?=[/\s\"',;)]|$)")
 
 
 def anonymiseur(chemins_copie=()):
@@ -153,6 +171,18 @@ def anonymiseur(chemins_copie=()):
         if len(v) >= 3:
             noms.append((re.compile(r"(?<![A-Za-z0-9])" + re.escape(v) + r"(?![A-Za-z0-9])", re.IGNORECASE), par))
 
+    def autre_chemin_linux(m, texte):
+        chemin = m.group(0)
+        if len(chemin) <= 3 or SURS_LINUX.match(chemin) or texte[m.end():m.end() + 1] in ("<", "%"):
+            return chemin   # système, ou suivi d'une partie déjà anonymisée (/home/<user>/…)
+        haut = chemin.split("/")[1]
+        if haut not in RACINES_LINUX and not (haut.strip() == haut and haut and os.path.isdir("/" + haut)):
+            return chemin   # pas un chemin de cette machine : chemin du jeu, ou simple « / » dans une phrase
+        if haut in RACINES_LINUX and not chemin[len(haut) + 2:]:
+            return chemin   # « /mnt », « /media/ » seuls : rien de personnel
+        ext = re.search(r"\.[A-Za-z0-9]{1,5}$", chemin)
+        return ("/" + haut if haut in RACINES_LINUX else "") + "/<path>" + (ext.group(0) if ext else "")
+
     def autre_chemin(m, texte):
         chemin = m.group(0)
         if len(chemin) <= 3 or SURS.match(chemin) or texte[m.end():m.end() + 1] in ("<", "%"):
@@ -164,12 +194,17 @@ def anonymiseur(chemins_copie=()):
         for motif, par in remplacements:
             texte = motif.sub(lambda m, p=par: p, texte)
         texte = NUP.sub("<copy>", texte)
+        if LINUX:
+            texte = NUP_LINUX.sub("<copy>", texte)
         for motif in noms_copie:
             texte = motif.sub("<copy>", texte)
         for motif, par in installation:
             texte = motif.sub(lambda m, p=par: p, texte)
         texte = profil.sub(lambda m: m.group(1) + "<user>", texte)
         texte = CHEMIN.sub(lambda m: autre_chemin(m, texte), texte)
+        if LINUX:
+            texte = PROFIL_LINUX.sub(lambda m: m.group(1) + "<user>", texte)
+            texte = CHEMIN_LINUX.sub(lambda m: autre_chemin_linux(m, texte), texte)
         for motif, par in noms:
             texte = motif.sub(par, texte)
         return texte

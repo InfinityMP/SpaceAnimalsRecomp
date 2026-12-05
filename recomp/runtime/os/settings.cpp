@@ -31,7 +31,7 @@ const char* const kTemplate = R"(; Réglages de recomp_main.exe, lus à chaque l
 ; (--refresh, --resolution, --native-res, --config <fichier>).
 
 [display]
-; Fréquence d'images en Hz : 60, 90 ou 120 (30 à 240 acceptés, autres valeurs non testées).
+; Fréquence d'images en Hz : 60, 90, 120, 144 ou 165 (30 à 240 acceptés, autres valeurs non testées).
 ; Le jeu se cale sur un écran virtuel à cette fréquence ; la simulation n'est pas accélérée.
 refresh_rate = 60
 

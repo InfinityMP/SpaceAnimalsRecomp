@@ -63,7 +63,7 @@ const Texte TEXTES[] = {
     {"res_aide", "Taille de l'image que le jeu dessine. Auto : celle de votre écran.",
      "Size of the picture the game draws. Auto: your screen's."},
     {"hz", "Images par seconde", "Frames per second"},
-    {"hz_aide", "Cadence du jeu. 90 et 120 ne sont pas encore stables.", "The game's frame rate. 90 and 120 are not stable yet."},
+    {"hz_aide", "Cadence du jeu. 90 à 165 ne sont pas encore stables.", "The game's frame rate. 90 to 165 are not stable yet."},
     {"cadence", "Cadence régulière", "Frame pacing"},
     {"cadence_aide", "Chaque image est montrée à un instant fixe, pour un défilement régulier. À désactiver si l'image saccade.",
      "Each frame is shown at a fixed instant, for smooth scrolling. Turn it off if the picture stutters."},
@@ -283,7 +283,7 @@ struct Choix {
     int souris_vitesse = 100;   // mode souris : vitesse en % (mouse_speed)
 };
 constexpr int kResolutions[] = {0, 720, 1080, 1440, 2160};
-constexpr int kCadences[] = {60, 90, 120};
+constexpr int kCadences[] = {60, 90, 120, 144, 165};
 constexpr int kEchelles[] = {100, 85, 75, 67};
 Choix g_c, g_depart;
 std::vector<std::string> g_cartes;
@@ -418,7 +418,7 @@ void lignes_init() {
     };
     choix(V_GRAPHISMES, "aff", &Choix::plein_ecran, 1, tx_aff, false, "window_mode", ap_aff);
     choix(V_GRAPHISMES, "res", &Choix::resolution, 4, tx_res, true, "resolution");
-    choix(V_GRAPHISMES, "hz", &Choix::hz, 2, tx_hz, true, "refresh_rate");
+    choix(V_GRAPHISMES, "hz", &Choix::hz, 4, tx_hz, true, "refresh_rate");
     choix(V_GRAPHISMES, "cadence", &Choix::cadence, 1, tx_oui_non, false, "frame_pacing", ap_cadence);
     choix(V_GRAPHISMES, "echelle", &Choix::echelle, 3, tx_echelle, true, "render_scale");
     choix(V_GRAPHISMES, "dlss", &Choix::dlss, 5, tx_dlss, true, "dlss");

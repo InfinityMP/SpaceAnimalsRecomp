@@ -59,11 +59,19 @@ inline uint64_t now_us() {
                std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// 2 par défaut, sur toutes les plateformes. Les images une sur deux à deux périodes vues à 165 Hz (Meteo) venaient
+// d'une image comptée deux fois pendant l'attente du vblank virtuel et la présentation (run_item, Present), pas d'un
+// manque de place : corrigé là. Mesuré le 2026-12-01 (Meteo, 165 Hz, i5-13600KF, RX 9070 XT) : 2 images en vol avec
+// ce correctif, 164,6 img/s et 0,3 % d'images en retard, contre 164,5 et 1,1 % avec 3 images en vol sans lui. Passer
+// à 3 coûtait ≈ 10 % à 120 Hz chez un testeur de la PR n° 87 (Ryzen 7 5800X3D, memory_saver : 802 Mo d'imports en 26
+// fenêtres au lieu de 674 Mo en 22 ; selon lui, plus de mémoire importée à vérifier à chaque soumission, pas
+// profilé). RECOMP_FRAMES_IN_FLIGHT change la valeur.
 int max_in_flight() {
+    constexpr int defaut = 2;
     static const int n = [] {
         const char* e = getenv("RECOMP_FRAMES_IN_FLIGHT");
-        int v = e ? atoi(e) : 2;
-        return v >= 1 && v <= 4 ? v : 2;
+        int v = e ? atoi(e) : defaut;
+        return v >= 1 && v <= 4 ? v : defaut;
     }();
     return n;
 }
@@ -144,7 +152,13 @@ void run_item(Item& it) {
             a_l_heure = !g_last_vb || vb == g_last_vb + per;
             g_last_vb = vb;
             g_disp.push_back(vb);
+            // L'image est désormais comptée dans g_disp : elle quitte g_presents ici, pas après run_item. Sinon,
+            // pendant l'attente du vblank virtuel ci-dessous (jusqu'à une période), elle comptait deux fois dans
+            // gpu_acquire_wait : avec 2 images en vol, le jeu ne pouvait plus commencer la suivante avant ce vblank,
+            // et une image prête juste après un vblank faisait durer la suivante deux périodes (Meteo à 165 Hz).
+            g_presents--;
         }
+        g_idle_cv.notify_all();
         {
             // Cadence régulière (recomp.ini : frame_pacing, issue n° 41). L'image n'est montrée à l'écran réel qu'à
             // l'instant de son vblank virtuel, comme dans la file d'affichage de la console, au lieu de l'être dès
@@ -212,8 +226,7 @@ void gpu_thread() {
         }
         {
             std::lock_guard<std::mutex> lk(g_q_lk);
-            if (it.k == Item::Present) g_presents--;
-            g_busy = false;
+            g_busy = false;   // (une présentation a déjà quitté g_presents dans run_item)
             g_idle_cv.notify_all();
         }
     }

@@ -120,8 +120,9 @@ translates and compiles them too.
 ### Linux (experimental)
 
 Since 1.2.0 there is a native Linux version (thanks to Elenedeath), with the same launcher. It needs a 64-bit x86 PC
-with AVX2, a Vulkan 1.3 driver (Mesa or NVIDIA) and glibc 2.31 or newer (Ubuntu 20.04, Debian 11 or newer). It has
-been tried on Linux Mint (X11, NVIDIA and AMD), and by Elenedeath on the Steam Deck. Wayland hasn't been tried yet.
+with AVX2, a Vulkan 1.3 driver (Mesa or NVIDIA) and glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Linux Mint 21,
+Fedora 35 or newer). It has been tried on Linux Mint (X11, NVIDIA and AMD), and by Elenedeath on the Steam Deck.
+Wayland hasn't been tried yet.
 
 1. Download `SpaceAnimalsRecomp-1.2.0-x86_64.AppImage` from
    [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases), make it executable

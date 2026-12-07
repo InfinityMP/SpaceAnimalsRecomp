@@ -27,7 +27,7 @@ It stays generic: the runtime names no game service and ships nothing of any mod
 ```
 
 A mod is enabled by recomp.ini `mods = starfoxmp, ...` (section `[game]`), `--mod starfoxmp` (repeatable) or
-`RECOMP_MODS=starfoxmp,...`; the three add up. A later launcher Mods page will write recomp.ini. Version 1 of the
+`RECOMP_MODS=starfoxmp,...`; the three add up. The launcher's Mods page writes that recomp.ini line. Version 1 of the
 runtime does not read mod.json yet: it loads every library in `mods/<mod>/plugin/` that exports `sar_plugin_init`
 (others are logged and ignored). Settings per mod: `mod-settings/<mod>.ini` next to the save folder
 (`%APPDATA%\SpaceAnimalsRecomp\mod-settings\` on Windows), outside `mods/` so an update keeps them. Libraries are
@@ -38,6 +38,17 @@ Other switches: `RECOMP_MODS_DIR=<dir>` (mods somewhere else, for development), 
 with no plugin whatever recomp.ini says), `RECOMP_DUMP_SYMBOLS=<file>` (below). The shader survey of a build runs with
 a hidden window and never loads plugins. With no mod enabled the loader returns at once: players without mods pay
 nothing.
+
+### Launcher Mods page
+
+The launcher lists the folders of `mods/` (name, version and description from mod.json when there is one), turns each
+mod on or off (the `mods =` line of recomp.ini, read when the game starts) and removes a mod (its folder is deleted,
+to the Recycle Bin on Windows; its settings stay). **Install a mod (zip)** extracts an archive with
+`recomp/launcher/mods.py`: the mod's root is the archive folder that holds mod.json (or plugin/, or hooks.txt), its id
+comes from mod.json `id`, else that folder's name, else the archive's name. A mod already installed under that id is
+replaced (an update). Entries with absolute paths, `..` or links are refused, and nothing is written if extraction
+fails. Installing or removing a mod with a hooks.txt asks to rebuild the game, since every installed mod's hooks are
+compiled in. A mod's options stay in the game (F1, Mods tab): the launcher does not load plugins.
 
 ## Build-time hooks (what differs from mkw-recomp)
 

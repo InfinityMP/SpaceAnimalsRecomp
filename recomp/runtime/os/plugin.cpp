@@ -54,6 +54,10 @@ static_assert(offsetof(CPUState, pc) == offsetof(SarCpu, pc), "SarCpu : préfixe
 static_assert(sizeof(SarCpu) <= sizeof(CPUState), "SarCpu : préfixe de CPUState");
 
 namespace hos {
+// ui_mods.cpp : l'extension « ui » (déclarées ici : ui_mods.h tire Dear ImGui)
+const void* ui_extension(int g, const char* nom, uint32_t version);
+void ui_oublier(int g);
+void ui_fermer_tout();
 namespace {
 
 constexpr int kGreffons = 16;    // bibliothèques chargées au plus (emplacements des fonctions propres à chacune)
@@ -306,14 +310,17 @@ template <int I>
 int lire_g(const char* k, char* out, size_t cap) { return reglage_lire(I, k, out, cap); }
 template <int I>
 int ecrire_g(const char* k, const char* v) { return reglage_ecrire(I, k, v); }
+template <int I>
+const void* extension_g(const char* nom, uint32_t version) { return ui_extension(I, nom, version); }   // ui_mods.cpp
 struct Propres {
     void (*log)(const char*, ...);
     int (*lire)(const char*, char*, size_t);
     int (*ecrire)(const char*, const char*);
+    const void* (*extension)(const char*, uint32_t);
 };
 template <size_t... I>
 constexpr std::array<Propres, sizeof...(I)> faire_propres(std::index_sequence<I...>) {
-    return {{Propres{&journal_g<(int)I>, &lire_g<(int)I>, &ecrire_g<(int)I>}...}};
+    return {{Propres{&journal_g<(int)I>, &lire_g<(int)I>, &ecrire_g<(int)I>, &extension_g<(int)I>}...}};
 }
 constexpr std::array<Propres, kGreffons> kPropres = faire_propres(std::make_index_sequence<kGreffons>{});
 
@@ -518,7 +525,6 @@ int api_session_lock(int locked) {
     }
     return avant ? 1 : 0;
 }
-const void* api_extension(const char*, uint32_t) { return nullptr; }   // aucune extension dans cette version
 
 // ---------------------------------------------------------------- chargement
 std::vector<std::string> mods_actives(int argc, char** argv) {
@@ -653,7 +659,7 @@ void remplir_api(int i, const std::string& version) {
     a.on_guest_frame = api_on_guest_frame;
     a.net_enable = api_net_enable;
     a.session_lock = api_session_lock;
-    a.extension = api_extension;
+    a.extension = kPropres[(size_t)i].extension;   // « ui » (ui_mods.cpp)
 }
 
 // Un greffon : chargé, puis sar_plugin_init ; faux s'il refuse ou ne se charge pas (message pour le joueur dans `msg`)
@@ -688,12 +694,27 @@ bool charger_greffon(const std::string& mod, const std::string& dossier, const s
     g_courant = -1;
     if (r != 0) {
         refuser_inscriptions(i);
+        ui_oublier(i);
         *msg = mod + ": " + (message && *message ? message : "the plugin declined to load (code " + std::to_string(r) + ")");
         // la bibliothèque reste chargée : un fil qu'elle aurait lancé avant de refuser ne doit pas perdre son code
         g.lib = nullptr;
         return false;
     }
     HLOG("mod", "%s: %s loaded (plugin API %d)", mod.c_str(), fichier.c_str(), SAR_PLUGIN_API_VERSION);
+    // l'export facultatif sar_ui_init (plugin/sar_ui.h) : la table « ui » ; un refus laisse l'interface du greffon de côté
+    using SarUiInitFn = int (*)(const void*, uint32_t, const char**);
+    if (auto ui_init = reinterpret_cast<SarUiInitFn>(symbole_lib(lib, "sar_ui_init"))) {
+        if (const void* ui = ui_extension(i, "ui", 1)) {
+            const char* m = nullptr;
+            g_courant = i;
+            const int ru = ui_init(ui, 1, &m);
+            g_courant = -1;
+            if (ru != 0) {
+                HLOG("mod", "%s: sar_ui_init declined (%s): the plugin goes on without its UI", mod.c_str(), m && *m ? m : "no message");
+                ui_oublier(i);
+            }
+        }
+    }
     return true;
 }
 
@@ -841,6 +862,26 @@ void plugin_image(CPUState* ctx, uint64_t image) {
     *ctx = sauve;
 }
 
+// ---- pour l'interface des mods (ui_mods.cpp)
+int plugin_nombre() { return g_n; }
+bool plugin_actif(int g) { return g >= 0 && g < g_n && g_greffons[g].lib != nullptr; }
+const char* plugin_mod(int g) { return g >= 0 && g < g_n ? g_greffons[g].mod.c_str() : ""; }
+const char* plugin_dossier(int g) { return g >= 0 && g < g_n ? g_greffons[g].dossier.c_str() : ""; }
+void plugin_journal_v(int g, const char* fmt, va_list ap) { journal(g, fmt, ap); }
+int plugin_reglage_lire(int g, const char* k, char* out, size_t cap) { return reglage_lire(g, k, out, cap); }
+int plugin_reglage_ecrire(int g, const char* k, const char* v) { return reglage_ecrire(g, k, v); }
+std::string plugin_dossier_donnees(int g) {
+    if (g < 0 || g >= g_n) return "";
+    std::string d = parent(save_dir_path()) + PSEP "mod-data";
+    creer_dossier(d);
+    d += PSEP + g_greffons[g].mod;
+    creer_dossier(d);
+    for (char& c : d)
+        if (c == '\\') c = '/';   // sar_ui.h : « / » entre les parties
+    return d;
+}
+const char* plugin_version_port() { return g_n ? g_greffons[0].api.port_version : ""; }
+
 bool plugin_session_verrouillee() { return g_session.load(std::memory_order_relaxed); }
 uint32_t plugin_reseau() { return g_reseau.load(std::memory_order_relaxed); }
 
@@ -852,11 +893,13 @@ void plugin_fin() {
         std::lock_guard<std::mutex> lk(g_fin_mx);
         fins = g_fins;
     }
-    if (fins.empty()) return;
-    // sur un fil à part, 2 s au plus : un greffon qui ne rend pas la main ne retient pas la fermeture du jeu
+    if (fins.empty() && !g_n) return;
+    // sur un fil à part, 2 s au plus : un greffon qui ne rend pas la main ne retient pas la fermeture du jeu.
+    // on_close de l'interface (ui_mods.cpp) d'abord, puis on_exit
     auto etat = std::make_shared<std::pair<std::mutex, std::condition_variable>>();
     auto fini = std::make_shared<bool>(false);
     std::thread([fins, etat, fini] {
+        ui_fermer_tout();
         for (auto& f : fins) f.fn(f.user);
         std::lock_guard<std::mutex> lk(etat->first);
         *fini = true;

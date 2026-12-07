@@ -30,6 +30,8 @@ namespace menu {
 bool touche(unsigned tv, unsigned scancode, bool repetee);
 void molette(int crans);   // molette de la souris, en crans (positif : vers le haut) ; sans effet menu fermé
 void clic(int bouton);     // bouton de la souris enfoncé dans la fenêtre : 0 gauche, 1 droit ; sans effet menu fermé
+// caractère tapé (WM_CHAR, UTF-32) : pour une ligne de texte d'un mod (ui_mods.cpp) ; ignoré sinon
+void caractere(uint32_t cp);
 
 // ---- lecture des entrées (input.cpp, fil du jeu) ----
 // État brut des manettes à chaque lecture : entrées appuyées (un bit par Settings::P_*, par position, sans les
@@ -62,6 +64,8 @@ double images_par_seconde();                 // present.cpp : cadence mesurée (
 std::vector<std::string> cartes();           // menu_vk.cpp : cartes graphiques vues par Vulkan
 std::string carte();                         // menu_vk.cpp : celle qui sert
 std::string technique();                     // vk_render.cpp : DLSS ou FSR en service (« DLSS 4, modèle K… »), vide sinon
+bool ouvrir_url(const std::string& url);      // present.cpp : http(s) dans le navigateur du joueur ; faux si impossible
+bool presse_papiers(const std::string& t);    // present.cpp : texte UTF-8 dans le presse-papiers ; faux si impossible
 }  // namespace hote
 
 }  // namespace menu

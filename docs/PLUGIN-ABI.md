@@ -134,12 +134,46 @@ pushed today; players 2-8 follow "several controllers at once" on the roadmap an
 and logs a warning when the virtual screen is not at 60 Hz: online peers must step at the console's rate, and the
 refresh rate changes only at the next launch, so the mod should tell the player.
 
-## UI (extension "ui", after version 1)
+## UI (extension "ui", version 1)
 
-Version 1 has `notice` only. The overlay comes as the named extension `"ui"` with mkw-recomp's version 5 shapes
-(`MkwOverlay`, `MkwDrawList` of ImGui-layout triangles, `texture_create/update/destroy`, `overlay_capture`,
-`key_state`) and version 2's `MkwPage` for a settings tab in the in-game menu (menu.cpp, F1) and an options page in the
-launcher. Drawing goes into `menu_vk.cpp`'s frame, under the menu. As an extension it never bumps the API version.
+`runtime/plugin/sar_ui.h` is mkw-recomp's `runtime/plugin/mkw_ui.h` with every name spelled Sar instead of Mkw: the
+same structs, fields, order and rules, so MKWMP's pages port by renaming. A plugin gets the table with
+`sar_ui_get(api)` (which asks `extension("ui", 1)`) from `sar_plugin_init` on, or through the optional export
+`sar_ui_init(ui, version, &message)`, called right after a successful `sar_plugin_init`. Declarative: the plugin
+registers pages, sidebar entries, tabs, toasts, questions and documents by id; each page's `build` only appends
+descriptors, and what the player did comes back by id in the next build.
+
+In the game (`runtime/os/ui_mods.cpp`), the in-game menu (F1) is the overlay:
+
+- **Tabs.** After the runtime's Graphics, Controls and Game: **Mods**, then the plugins' tabs (`SarUiApi.tab`, 4 per
+  plugin, in `order`). Q/E (L/R) go through all of them; a tab with a badge shows a dot.
+- **Mods tab.** One row per enabled mod: *Options* opens the mod's page `"options"` (register a page with that id),
+  *Loaded* when it has none, *Not loaded* when the plugin declined. The row's help is the mod's folder.
+- **Pages.** `CONTENT` and `SIDEBAR_CONTENT` (the sidebar at the left, `start_entry` honoured); `open` pushes a page
+  over the tab's, Back returns. `DRAWER` and `POPUP` pages show in a frame over the menu; `popup` (or `open` while the
+  menu is closed) opens the menu for that frame alone, and the game waits for no input while it shows.
+- **Rows.** toggle, choice, range, text (`SAR_INPUT_PASSWORD`, `DIGITS`, `CODE`, `NAME`, `min_chars`/`max_chars`), action,
+  button (normal, primary, danger), card, list items with badge, tone, subtitle and up to 4 actions (Left/Right
+  select one), progress (a bar, or the spinner with NaN), busy, text, heading, section, spacer, documents (Markdown:
+  `#` headings, `-` bullets, `**bold**` and `[links](url)` shown as text).
+- **Tooltips.** A row's description (`desc`, the `help` text of a row) is shown in the menu's help pane while the row
+  has the focus.
+- **Questions.** `SarUiApi.ask` (a queue, answered through the callback) and `SarUiBuilder.ask` (answered in the next
+  build) show as a modal card with the runtime's Cancel; Back answers -1.
+- **Toasts.** At the top right over anything, menu open or not; F2 (the View button) presses the newest one that has a
+  `page` or `activate`.
+- **Text.** Text rows take what the keyboard types (WM_CHAR, SDL text input on Linux); Enter keeps, Esc drops.
+- **Languages.** `<mod>/i18n/<lang>.json`, a flat JSON object of strings, read once per language: the menu's
+  language, then its base (`pt-BR` → `pt`), then `en`. `tr`/`trf`/`text`/`format` and every `*_key` field use it.
+- **Services.** `setting_get/set` (the mod's settings file), `data_dir` (`%APPDATA%\SpaceAnimalsRecomp\mod-data\<mod>`),
+  `open_url` (http/https in the player's browser), `clipboard_set`, `on_close` (runs before `on_exit`).
+
+Not drawn yet: textures, images and canvases (`texture_create` returns 0, `image` and `canvas` leave their room
+empty), home items and welcome steps (the launcher does not load plugins yet: they are kept), columns (their
+descriptors follow one under the other). Callbacks are not guarded: a fault in a plugin's build ends the game as a
+fault anywhere else would.
+
+`tools/plugin/probe_ui.c` registers one of everything and logs what comes back (build line at its top).
 
 ## What MKWMP needs, and where it is
 
@@ -153,7 +187,7 @@ launcher. Drawing goes into `menu_vk.cpp`'s frame, under the menu. As an extensi
 | `log`, `cfg_get`, `notice`, `setting_get/set`, `on_exit`, `quit`, `game_clock` | same |
 | `hacks_lock` | `session_lock` |
 | `input_filter` | same |
-| overlay, settings tab, mod page | extension "ui" (next) |
+| overlay, settings tab, mod page, popups, toasts | extension "ui" (`sar_ui.h`, `ui_mods.cpp`) |
 | sockets reaching the internet | `net_enable` (runtime), or override nn::socket |
 | symbol import for Ghidra | `guest_exports`, `function_starts`; `RECOMP_DUMP_SYMBOLS=<file>` writes both as text at startup |
 
@@ -172,7 +206,8 @@ Version 1, this document's first implementation:
 - `cfg_get("RECOMP_LOG_PATH")`, `cfg_get("RECOMP_SAVE_DIR")` for a mod's bug report.
 - `tools/plugin/probe_plugin.c`: a test plugin that touches every entry and logs what it sees (build lines at its top).
 
-Next, in separate changes: extension "ui" (overlay, popups, tooltips, toasts, a settings page per mod in the in-game
-menu), the launcher's Mods page (install from a zip, enable, options, the rebuild prompt), and a second instance on
-one PC for local multiplayer tests. The game-specific work (NPLN redirection, which addresses to hook) is the mod's,
+- `runtime/plugin/sar_ui.h`, `runtime/os/ui_mods.cpp` (+ `ui_mods.h`): extension "ui" in the in-game menu (see "UI").
+
+Next, in separate changes: the launcher's Mods page (install from a zip, enable, options, the rebuild prompt), and a
+second instance on one PC for local multiplayer tests. The game-specific work (NPLN redirection, which addresses to hook) is the mod's,
 in its own repository.

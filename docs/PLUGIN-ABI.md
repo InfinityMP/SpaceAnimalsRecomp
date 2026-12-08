@@ -48,7 +48,8 @@ to the Recycle Bin on Windows; its settings stay). **Install a mod (zip)** extra
 comes from mod.json `id`, else that folder's name, else the archive's name. A mod already installed under that id is
 replaced (an update). Entries with absolute paths, `..` or links are refused, and nothing is written if extraction
 fails. Installing or removing a mod with a hooks.txt asks to rebuild the game, since every installed mod's hooks are
-compiled in. A mod's options stay in the game (F1, Mods tab): the launcher does not load plugins.
+compiled in. A mod whose plugin has a page `"options"` (see "UI", on the start screen) gets an **Options** button
+that opens it; the game's F1 Mods tab opens the same page.
 
 ## Build-time hooks (what differs from mkw-recomp)
 
@@ -158,7 +159,8 @@ refresh rate changes only at the next launch, so the mod should tell the player.
 `runtime/plugin/sar_ui.h` is mkw-recomp's `runtime/plugin/mkw_ui.h` with every name spelled Sar instead of Mkw: the
 same structs, fields, order and rules, so MKWMP's pages port by renaming. A plugin gets the table with
 `sar_ui_get(api)` (which asks `extension("ui", 1)`) from `sar_plugin_init` on, or through the optional export
-`sar_ui_init(ui, version, &message)`, called right after a successful `sar_plugin_init`. Declarative: the plugin
+`sar_ui_init(ui, version, &message)`, called right after a successful `sar_plugin_init` in the game, and alone on the
+start screen (below). Declarative: the plugin
 registers pages, sidebar entries, tabs, toasts, questions and documents by id; each page's `build` only appends
 descriptors, and what the player did comes back by id in the next build.
 
@@ -209,8 +211,38 @@ In the game (`runtime/os/ui_mods.cpp`), the in-game menu (F1) is the overlay:
 - **Services.** `setting_get/set` (the mod's settings file), `data_dir` (`%APPDATA%\SpaceAnimalsRecomp\mod-data\<mod>`),
   `open_url` (http/https in the player's browser), `clipboard_set`, `on_close` (runs before `on_exit`).
 
-Not drawn yet: home items and welcome steps (the launcher does not load plugins yet: they are kept), `NAMED` icons,
-columns (their descriptors follow one under the other).
+On the start screen (`recomp/launcher/greffons.cpp` for the host, `dessin.cpp` for the drawing; the registry, the
+builder and the keyboard are the game's, `runtime/os/ui_coeur.cpp`):
+
+- **Loading.** For each enabled mod, the launcher loads `<mod>/plugin/*.dll` (`.so` on Linux) that exports
+  `sar_ui_init` and calls it with `SarUiApi.host == SAR_UI_HOST_LAUNCHER`; a library without that export is unloaded
+  at once, and `sar_plugin_init` is never called there (no game, no `SarPluginApi`). `log` writes to `lanceur.log`;
+  `setting_get/set` and `data_dir` are the same files as in the game, so a choice made on the start screen is seen
+  by the game.
+- **Closing.** Every plugin's UI closes (`on_close`) when the game starts, when the player quits and when its mod is
+  disabled; `sar_ui_init` runs again when the game exits or the mod is enabled again. Before a mod is removed or a
+  zip installed, the libraries are unloaded (Windows) so their files can be replaced.
+- **Pages.** `PAGE` pages in the launcher's panel (title, close button, the focused row's description under the
+  rows, the sidebar at the left of a `SIDEBAR_CONTENT` page); `DRAWER` pages at the right of the window, `POPUP`
+  pages in a card in the middle, both over the home. `open` with `NULL` (or Back, Esc, B) goes back. `core:mods`,
+  `core:settings`, `core:settings/game`, `core:settings/graphics`, `core:settings/controls` and `core:setup` open the
+  launcher's pages; another `core:` page is logged and ignored.
+- **Home items.** `DOCK`, `CARD` and `SIDEBAR` items are chips of the top bar (icon, title, badge), in order, as many
+  as fit. `SHORTCUT` items are hints above the bottom band, right-aligned: Y and X on a controller, F and X on a
+  keyboard, a click on the hint too, only while nothing is open over the home.
+- **Welcome.** Steps open by themselves, one at a time, once the game copy is recognised and nothing else is open
+  (no page, question or build). A `REQUIRED` step opens at every start and when the player presses Play, which then
+  waits; the other kind opens once per player (`sar.welcome.<id>` in the mod's settings file).
+- **Input.** Mouse and touch on every row, selector, button and list action; the controller moves between them as
+  between the launcher's own buttons (A presses, B goes back, Start plays unless a drawer, popup, question or the
+  keyboard is open); the wheel scrolls a page. Text rows use the game's on-screen keyboard (above), drawn in the
+  launcher's look; the PC's keyboard types into it.
+- **Toasts and questions.** Toasts at the bottom right (F2 or the View button presses the newest), questions in a
+  modal card as in the game.
+- **Not drawn there.** Tabs (the in-game menu's), canvases (their box stays empty), `NAMED` icons.
+
+In the game, home items and welcome steps are kept and not shown. Not drawn yet: `NAMED` icons, columns (their
+descriptors follow one under the other).
 
 `tools/plugin/probe_ui.c` registers one of everything and logs what comes back (build line at its top);
 `PROBE_UI_FAULT=build`, `canvas` or `answer` makes that callback read address 0, to try the guard.
@@ -247,8 +279,9 @@ Version 1, this document's first implementation:
 - `cfg_get("RECOMP_LOG_PATH")`, `cfg_get("RECOMP_SAVE_DIR")` for a mod's bug report.
 - `tools/plugin/probe_plugin.c`: a test plugin that touches every entry and logs what it sees (build lines at its top).
 
-- `runtime/plugin/sar_ui.h`, `runtime/os/ui_mods.cpp` (+ `ui_mods.h`): extension "ui" in the in-game menu (see "UI").
+- `runtime/plugin/sar_ui.h`, `runtime/os/ui_coeur.cpp` (+ `ui_coeur.h`, `ui_hote.h`): extension "ui", the part both
+  hosts share; `runtime/os/ui_mods.cpp` (+ `ui_mods.h`): the in-game menu; `recomp/launcher/greffons.cpp` (+
+  `greffons.h`) and `dessin.cpp`: the start screen (see "UI").
 
-Next, in a separate change: the launcher's Mods page (install from a zip, enable, options, the rebuild prompt). The
-game-specific work (the network, NPLN redirection, which addresses to hook) is the mod's,
+The game-specific work (the network, NPLN redirection, which addresses to hook) is the mod's,
 in its own repository.

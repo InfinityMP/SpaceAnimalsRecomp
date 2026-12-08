@@ -6,6 +6,8 @@
 // recomp/build/full, les extraits vidéo dans recomp/launcher/extraits, les réglages du launcher dans lanceur.ini.
 #include "lanceur.h"
 
+#include "greffons.h"
+
 #ifdef _WIN32
 #include <dwmapi.h>
 #include <shellapi.h>
@@ -1508,6 +1510,7 @@ void lancer_jeu();
 // sinon fini en une fraction de seconde), puis le jeu
 void jouer() {
     if (g_desinstallation) return;
+    if (greffons::jouer_retenu()) return;   // une étape de bienvenue d'un mod doit être faite d'abord (sar_ui.h)
     manettes_fermer();   // les manettes sont au jeu (onglet Manette ouvert : SDL arrêté dans le launcher)
     // Le jeu engage environ 12 Go de mémoire validable (RAM + fichier d'échange ; 12,06 Go mesurés après 3 min 30 de
     // partie le 2026-11-11). S'il en reste moins de 13, il s'arrêterait
@@ -1569,6 +1572,7 @@ void lancer_jeu() {
     jlog(L"game started (pid %lu, volume %d %%, %dp, %d Hz, %ls, rumble %d %%)", pi.dwProcessId, g.volume,
             g.reglages.resolution, g.reglages.hz, g.reglages.sans_bordure ? L"fullscreen" : L"windowed", g.reglages.vibration);
     CloseHandle(pi.hThread);
+    greffons::fermer();   // l'écran de démarrage finit pour les mods (on_close) ; rouverts quand la partie est finie
     g.jeu_lance = true;
     g.statut_jeu.clear();
     video_arreter();
@@ -1850,6 +1854,7 @@ void mod_basculer(int i) {
     else a.push_back(id);
     mods_actifs_ecrire(a);   // le code du jeu ne change pas : fullbuild.py prend les crochets de tout mod installé
     mods_lister();
+    greffons::suivre_mods();   // son interface sur l'écran de démarrage s'ouvre ou se ferme
 }
 
 // Les crochets (hooks.txt) de tout mod installé, activé ou non, entrent dans le code du jeu (fullbuild.py) : en
@@ -1869,6 +1874,7 @@ void mod_retirer(int i) {
     std::vector<std::string> a = mods_actifs();
     a.erase(std::remove(a.begin(), a.end(), m.id), a.end());
     mods_actifs_ecrire(a);
+    greffons::decharger(m.id);   // sa bibliothèque ouverte par le launcher tiendrait le fichier
     const std::wstring d = mods_dossier() + ch(L"/") + wide(m.id);
 #ifdef _WIN32
     std::wstring de = d + L'\0';   // SHFileOperation : liste terminée par deux zéros
@@ -1923,7 +1929,9 @@ void mod_installer() {
         demander(T("pas_de_python"), MB_OK | MB_ICONWARNING);
         return;
     }
+    greffons::decharger("");   // une mise à jour d'un mod remplace sa bibliothèque : aucune ne reste ouverte
     const std::string s = sortie_commande(cmd + L" installer " + entre_guillemets(zip) + L" " + entre_guillemets(mods_dossier()), 120000);
+    greffons::charger();
     const std::string erreur = apres_marque(s, "@erreur ");
     const std::string id = apres_marque(s, "@mod ");
     if (id.empty() || s.find("@ok") == std::string::npos) {
@@ -1946,6 +1954,7 @@ void mod_installer() {
         a.push_back(id);
         mods_actifs_ecrire(a);
         mods_lister();
+        greffons::suivre_mods();
     }
     if (crochets) mod_proposer_reconstruction();
 
@@ -1959,6 +1968,10 @@ void basculer(Page p) {
 void action(int z) {
     if (g.question.active) {   // question à l'écran : seuls ses boutons répondent
         if (z == Z_Q_OUI || z == Z_Q_NON) g.question.reponse = z == Z_Q_OUI;
+        return;
+    }
+    if (z >= Z_GREFFON0 && z <= Z_GREFFON_FIN) {   // ce que montrent les greffons des mods (greffons.h)
+        greffons::action(z);
         return;
     }
     if (z >= Z_SOURIS_B0 && z <= Z_SOURIS_B_FIN) {   // onglet Souris : ‹ › du bouton de la Switch d'un bouton de la souris
@@ -2229,9 +2242,13 @@ void manette_naviguer() {
     }
     if (appui(P_EST)) {   // comme Échap
         if (g.capture >= 0) g.capture = -1;
-        else g.page = Page::Aucune;
+        else if (!greffons::retour()) g.page = Page::Aucune;   // d'abord ce qu'un mod a ouvert
     }
-    if (appui(P_START) && g.capture < 0) action(Z_PRINCIPAL);   // comme Entrée
+    if (appui(P_START) && g.capture < 0 && !greffons::modal()) action(Z_PRINCIPAL);   // comme Entrée
+    // raccourcis des mods sur l'accueil (Y, X), notification la plus récente (Vue)
+    if (appui(P_NORD)) greffons::raccourci(SAR_UI_BUTTON_Y);
+    if (appui(P_OUEST)) greffons::raccourci(SAR_UI_BUTTON_X);
+    if (appui(P_BACK)) greffons::presser_notification();
     if ((appui(P_EPAULE_G) || appui(P_EPAULE_D)) && g.capture < 0) {   // onglets dessinés sur la page ouverte
         const int o = onglet_voisin(appui(P_EPAULE_G) ? -1 : 1);
         if (o != Z_AUCUNE) action(o);
@@ -2263,6 +2280,7 @@ bool boucle_tour() {
         manettes_fermer();
         g.capture_pad = -1;
     }
+    greffons::image();   // demandes des greffons, pages des mods reconstruites
     dessin_image();   // Present attend le balayage de l'écran : ≈ 60 images par seconde
     return true;
 }
@@ -2326,6 +2344,16 @@ RECT zone_de_travail(HWND h) {
     RECT zt{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &zt, 0);
     return zt;
+}
+
+// la touche w est-elle la lettre c ? Sa touche virtuelle sous Windows (majuscule), son code de touche SDL sous Linux
+// (minuscule)
+bool lettre(WPARAM w, char c) {
+#ifdef _WIN32
+    return w == (WPARAM)c;
+#else
+    return w == (WPARAM)(c - 'A' + 'a');
+#endif
 }
 
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -2431,8 +2459,42 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         if (m == WM_SYSKEYDOWN) break;
-        if (w == VK_RETURN) action(Z_PRINCIPAL);
-        else if (w == VK_ESCAPE) g.page = Page::Aucune;
+        if (greffons::saisie()) {   // une ligne de texte d'un mod : Entrée garde le texte, Échap l'annule (WM_CHAR tape)
+            if (w == VK_RETURN) greffons::entree();
+            else if (w == VK_ESCAPE) greffons::retour();
+#ifndef _WIN32
+            else if (w == VK_BACK) greffons::caractere(8);   // Windows le donne aussi en WM_CHAR, SDL non
+#endif
+            return 0;
+        }
+        if (w == VK_RETURN) {   // ce qu'un mod montre, choisi à la manette : pressé ; sinon JOUER
+            if (g.pad_nav && g.zone_survol >= Z_GREFFON0 && g.zone_survol <= Z_GREFFON_FIN) action(g.zone_survol);
+            else if (!greffons::modal()) action(Z_PRINCIPAL);
+        } else if (w == VK_ESCAPE) {
+            if (!greffons::retour()) g.page = Page::Aucune;
+        } else if (lettre(w, 'F')) {   // touches des boutons Y et X sur un clavier (sar_ui.h, SarUiHomeItem)
+            greffons::raccourci(SAR_UI_BUTTON_Y);
+        } else if (lettre(w, 'X')) {
+            greffons::raccourci(SAR_UI_BUTTON_X);
+        } else if (w == VK_F2) {   // la notification d'un mod qui s'ouvre, comme dans le jeu
+            greffons::presser_notification();
+        }
+        return 0;
+    case WM_CHAR: {   // une ligne de texte d'un mod (Windows : UTF-16, une paire de substitution donne un
+                      // caractère ; Linux : le point de code entier)
+        static uint32_t haut = 0;
+        const uint32_t c = (uint32_t)w;
+        if (c >= 0xD800 && c < 0xDC00) {
+            haut = c;
+            return 0;
+        }
+        uint32_t cp = c;
+        if (c >= 0xDC00 && c < 0xE000) cp = haut ? 0x10000 + ((haut - 0xD800) << 10) + (c - 0xDC00) : 0, haut = 0;
+        if (greffons::saisie() && cp && (cp >= 0x20 || cp == 8)) greffons::caractere(cp);
+        return 0;
+    }
+    case WM_MOUSEWHEEL:
+        greffons::molette(0, 0, GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA);
         return 0;
     case WM_SYSKEYUP:
     case WM_KEYUP:   // attente d'une touche : une touche modificatrice relâchée sans autre touche est donnée seule
@@ -2474,6 +2536,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         ShowWindow(h, SW_SHOW);
         SetForegroundWindow(h);
         fond_relancer();
+        greffons::charger();
         return 0;
     case WM_CONS_FINIE: {
         Tache t;
@@ -2756,6 +2819,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         MessageBoxW(nullptr, T("affichage_indisponible"), NOM, MB_ICONERROR);   // l'étape en échec est dans lanceur.log
         return 1;
     }
+    // les mods activés dont la bibliothèque a une interface pour l'écran de démarrage (sar_ui_init) : greffons.cpp
+    mods_lister();
+    greffons::charger();
     ShowWindow(g.hwnd, SW_SHOW);
     UpdateWindow(g.hwnd);
     fond_relancer();
@@ -2797,6 +2863,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
 
     while (boucle_tour()) {
     }
+    greffons::fermer();
     video_arreter();
     annuler_construction();
     dessin_liberer();

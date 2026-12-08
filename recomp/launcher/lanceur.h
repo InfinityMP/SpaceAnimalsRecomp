@@ -63,7 +63,8 @@ constexpr const wchar_t* VERSION = L"1.2.0";            // si recomp/VERSION est
 constexpr const wchar_t* NOM = L"StarFox Remake [recompiled]";
 constexpr const wchar_t* DEPOT = L"SerenityG4K/SpaceAnimalsRecomp";   // releases GitHub (mises à jour)
 
-enum class Page { Aucune, Reglages, Controles, Construction, Graphismes, Mods };
+// Greffon : la page d'un mod (greffons.h)
+enum class Page { Aucune, Reglages, Controles, Construction, Graphismes, Mods, Greffon };
 enum class Langue { Fr, En };
 
 // zones cliquables, déclarées par le dessin à chaque image
@@ -116,6 +117,7 @@ enum Zone : int {
     Z_MENU_MODS, Z_MOD_INSTALLER, Z_MOD_DOSSIER,              // page Mods (2026-12-07) : installer un zip, ouvrir mods/
     Z_MOD0, Z_MOD_FIN = Z_MOD0 + 15,                          // page Mods : activer / désactiver le mod de la ligne
     Z_MODRET0, Z_MODRET_FIN = Z_MODRET0 + 15,                 // page Mods : retirer le mod de la ligne
+    Z_GREFFON0, Z_GREFFON_FIN = Z_GREFFON0 + 1499,           // ce que les greffons montrent (greffons.h, zone)
 };
 
 // tâche en cours, lancée par le launcher (même protocole de lignes « @… »)

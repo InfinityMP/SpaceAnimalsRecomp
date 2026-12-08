@@ -10,6 +10,9 @@
 //   gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -shared -I recomp/runtime -o probe_ui.dll tools/plugin/probe_ui.c
 // Installé dans mods/probe_ui/plugin/ ; mods/probe_ui/i18n/fr.json facultatif (« probe.title »: « Sonde ») ;
 // lancé avec « recomp_main --mod probe_ui ». F1 : onglets Mods et Probe.
+// Sur l'écran de démarrage (sar_ui_init, SAR_UI_HOST_LAUNCHER) : un élément du dock, une carte, un raccourci (Y, F au
+// clavier) qui ouvre la barre latérale en tiroir, et une étape de bienvenue (PROBE_UI_WELCOME=required : obligatoire,
+// Jouer attend « I agree »).
 #include "plugin/sar_ui.h"
 
 #include <math.h>
@@ -20,6 +23,8 @@
 
 static const SarPluginApi *api;
 static const SarUiApi *ui;
+// le journal de la table « ui » : le launcher n'appelle pas sar_plugin_init (api y reste NULL)
+#define LOG(...) ui->log(ui->ctx, __VA_ARGS__)
 
 static int g_on = 1, g_mode = 0;
 static double g_vol = 0.5;
@@ -32,24 +37,24 @@ static int g_builds, g_frames;
 // une adresse que le compilateur ne connaît pas : la lecture n'est pas retirée
 static volatile uintptr_t g_zero = 0;
 static void fault(const char *where) {
-    api->log("faulting now in %s", where);
+    LOG("faulting now in %s", where);
     (void)*(volatile int *)g_zero;
 }
 
 static void options(const SarUiBuilder *b, void *user) {
     (void)user;
     static const char *const modes[] = {"Off", "Casual", "Ranked"};
-    if (b->opened) api->log("options opened");
+    if (b->opened) LOG("options opened");
     b->section(b, b->tr(b, "probe.section", "Settings"));
     if (b->row_toggle(b, "on", "Enabled", "Turns the probe on or off. This text is the row's tooltip.", &g_on))
-        api->log("toggle -> %d", g_on), ui->setting_set(ui->ctx, "on", g_on ? "1" : "0");
-    if (b->row_choice(b, "mode", "Mode", "A choice of three.", modes, 3, &g_mode)) api->log("mode -> %s", modes[g_mode]);
-    if (b->row_range(b, "vol", "Volume", "A range from 0 to 1 by 0.05.", 0, 1, 0.05, "%.2f", &g_vol)) api->log("range -> %.2f", g_vol);
-    if (b->row_text(b, "name", "Name", "your name", g_name, sizeof g_name, 0)) api->log("name -> '%s'", g_name);
-    if (b->row_text(b, "pass", "Password", "secret", g_pass, sizeof g_pass, SAR_INPUT_PASSWORD)) api->log("password set (%zu chars)", strlen(g_pass));
+        LOG("toggle -> %d", g_on), ui->setting_set(ui->ctx, "on", g_on ? "1" : "0");
+    if (b->row_choice(b, "mode", "Mode", "A choice of three.", modes, 3, &g_mode)) LOG("mode -> %s", modes[g_mode]);
+    if (b->row_range(b, "vol", "Volume", "A range from 0 to 1 by 0.05.", 0, 1, 0.05, "%.2f", &g_vol)) LOG("range -> %.2f", g_vol);
+    if (b->row_text(b, "name", "Name", "your name", g_name, sizeof g_name, 0)) LOG("name -> '%s'", g_name);
+    if (b->row_text(b, "pass", "Password", "secret", g_pass, sizeof g_pass, SAR_INPUT_PASSWORD)) LOG("password set (%zu chars)", strlen(g_pass));
     static char code[9] = "";
     SarUiTextRule rule = {.size = sizeof rule, .flags = SAR_INPUT_CODE, .min_chars = 4, .max_chars = 8, .rule = "4 to 8 letters and digits"};
-    if (b->row_text2(b, "code", "Room code", "ABCD", code, sizeof code, &rule)) api->log("code -> '%s'", code);
+    if (b->row_text2(b, "code", "Room code", "ABCD", code, sizeof code, &rule)) LOG("code -> '%s'", code);
     b->image(b, g_tex_grad, 96, 96);
     b->section(b, "Actions");
     if (b->row_action(b, "toast", "Show a toast", "F2", "A toast with a page: F2 (View) opens the popup.")) {
@@ -58,15 +63,15 @@ static void options(const SarUiBuilder *b, void *user) {
     }
     if (b->row_action(b, "popup", "Open the popup", NULL, "SarUiApi.popup")) ui->popup(ui->ctx, "popup");
     static int asking;
-    if (b->button(b, "reset", "Reset everything", SAR_UI_BUTTON_DANGER)) api->log("reset pressed"), asking = 1;
+    if (b->button(b, "reset", "Reset everything", SAR_UI_BUTTON_DANGER)) LOG("reset pressed"), asking = 1;
     if (asking) {   // the builder's question: asked each build until it has an answer
         static const char *const ans[] = {"Reset"};
         int r = b->ask(b, "confirm", "Reset?", "This is the builder's question.", ans, 1, SAR_UI_BUTTON_DANGER);
-        if (r) api->log("builder ask -> %d", r), asking = 0;
+        if (r) LOG("builder ask -> %d", r), asking = 0;
     }
     char t[64];
     snprintf(t, sizeof t, "%d presses", g_presses);
-    if (b->button(b, "press", "Press me", SAR_UI_BUTTON_PRIMARY)) g_presses++, api->log("press %d", g_presses);
+    if (b->button(b, "press", "Press me", SAR_UI_BUTTON_PRIMARY)) g_presses++, LOG("press %d", g_presses);
     b->progress(b, "Progress", (float)g_vol, NULL, 0);
     b->progress(b, "Waiting", 0.0f / 0.0f, "…", 0);
     b->text(b, SAR_UI_TONE_DIM, t);
@@ -108,11 +113,11 @@ static void sidebar_general(const SarUiBuilder *b, void *user) {
         SarUiListItem it = {.size = sizeof it, .id = id, .title = title, .detail = i == 1 ? "2/4" : "1/4", .badge = i == 0 ? 3 : 0, .subtitle = i == 2 ? "Corneria" : NULL, .tone = i == 2 ? SAR_UI_TONE_WARN : 0, .actions = acts, .n_actions = 2,
                             .icon = {.kind = SAR_UI_ICON_AVATAR, .texture = i == 1 ? g_tex_grad : 0, .name = hosts[i]}};
         int r = b->list_item2(b, &it);
-        if (r) api->log("list item %s -> %d", id, r);
+        if (r) LOG("list item %s -> %d", id, r);
     }
     b->list_end(b);
     SarUiIcon ic = {.kind = SAR_UI_ICON_TEXTURE, .texture = g_tex_grad};
-    if (b->card(b, "card", "A card", "Cards show a title and text and can be activated.", &ic, SAR_UI_TONE_INFO)) api->log("card");
+    if (b->card(b, "card", "A card", "Cards show a title and text and can be activated.", &ic, SAR_UI_TONE_INFO)) LOG("card");
     b->canvas(b, "canvas", 0, 160, draw_canvas, NULL);
     if (!strcmp(g_fault, "build") && ++g_builds == 30) fault("build");
 }
@@ -130,17 +135,54 @@ static void popup(const SarUiBuilder *b, void *user) {
 
 static void answered(void *user, const char *id, int32_t a) {
     (void)user;
-    api->log("ask '%s' answered %d", id, a);
+    LOG("ask '%s' answered %d", id, a);
     if (!strcmp(g_fault, "answer")) fault("answer");
 }
 static void faulted(void *user) {
     (void)user;
-    api->log("on_fault called");
+    LOG("on_fault called");
+}
+
+// l'étape de bienvenue : une page avec un bouton qui la marque faite
+static int g_welcome_required;
+static void welcome_set(int done) {
+    SarUiWelcome w = {.size = sizeof w, .flags = (g_welcome_required ? SAR_UI_WELCOME_REQUIRED : 0) | (done ? SAR_UI_WELCOME_DONE : 0), .id = "intro", .page = "welcome"};
+    LOG("welcome %s: %d", done ? "done" : "set", ui->welcome(ui->ctx, &w));
+}
+static void welcome_page(const SarUiBuilder *b, void *user) {
+    (void)user;
+    b->heading(b, "Welcome to the probe");
+    b->text(b, 0, "A welcome step of the start screen. Agree to mark it done; Back leaves it for later.");
+    if (b->button(b, "agree", "I agree", SAR_UI_BUTTON_PRIMARY)) {
+        ui->setting_set(ui->ctx, "agreed", "1");
+        welcome_set(1);
+        ui->open(ui->ctx, NULL);
+    }
+}
+static void home_activated(void *user) { LOG("home item %s activated", (const char *)user); }
+static void drawer(const SarUiBuilder *b, void *user) {
+    (void)user;
+    b->text(b, SAR_UI_TONE_INFO, "A drawer page, opened by the Y shortcut.");
+    sidebar_general(b, NULL);
+}
+static void start_screen(void) {
+    const char *w = getenv("PROBE_UI_WELCOME");
+    g_welcome_required = w && !strcmp(w, "required");
+    SarUiPage wp = {.size = sizeof wp, .layout = SAR_UI_LAYOUT_CONTENT, .id = "welcome", .title = "Probe welcome", .build = welcome_page, .present = SAR_UI_PRESENT_POPUP};
+    LOG("page welcome: %d", ui->page(ui->ctx, &wp));
+    SarUiPage dp = {.size = sizeof dp, .layout = SAR_UI_LAYOUT_CONTENT, .id = "drawer", .title = "Probe lobbies", .build = drawer, .present = SAR_UI_PRESENT_DRAWER, .subtitle = "3 open"};
+    LOG("page drawer: %d", ui->page(ui->ctx, &dp));
+    SarUiHomeItem d = {.size = sizeof d, .kind = SAR_UI_HOME_DOCK, .id = "dock", .title = "Probe", .badge = 2, .page = "main", .icon = {.kind = SAR_UI_ICON_TEXTURE, .texture = g_tex_grad}};
+    SarUiHomeItem c = {.size = sizeof c, .kind = SAR_UI_HOME_CARD, .id = "card", .title = "Options", .order = 1, .page = "options", .activate = home_activated, .user = (void *)"card"};
+    SarUiHomeItem s = {.size = sizeof s, .kind = SAR_UI_HOME_SHORTCUT, .id = "lobbies", .title = "Lobbies", .badge = SAR_UI_BADGE_DOT, .page = "drawer", .button = SAR_UI_BUTTON_Y};
+    LOG("home items: %d %d %d", ui->home_item(ui->ctx, &d), ui->home_item(ui->ctx, &c), ui->home_item(ui->ctx, &s));
+    char v[4];
+    welcome_set(ui->setting_get(ui->ctx, "agreed", v, sizeof v) && v[0] == '1');
 }
 
 static void on_close(void *user) {
     (void)user;
-    api->log("ui closed");
+    LOG("ui closed");
 }
 
 static int setup(void) {
@@ -156,33 +198,33 @@ static int setup(void) {
     static const uint8_t white[4] = {255, 255, 255, 255};
     g_tex_grad = ui->texture_create(ui->ctx, 64, 64, px, 64 * 4, 0);
     g_tex_white = ui->texture_create(ui->ctx, 1, 1, white, 4, 0);
-    api->log("textures: %u %u", g_tex_grad, g_tex_white);
+    LOG("textures: %u %u", g_tex_grad, g_tex_white);
     ui->on_fault(ui->ctx, faulted, NULL);
-    api->log("ui table: version %u host %u, mod %s, language %s, port %s", ui->version, ui->host, ui->mod_name, ui->language, ui->port_version);
+    LOG("ui table: version %u host %u, mod %s, language %s, port %s", ui->version, ui->host, ui->mod_name, ui->language, ui->port_version);
     SarUiPage p = {.size = sizeof p, .layout = SAR_UI_LAYOUT_CONTENT, .id = "options", .title = "Probe options", .build = options};
-    api->log("page options: %d", ui->page(ui->ctx, &p));
+    LOG("page options: %d", ui->page(ui->ctx, &p));
     SarUiPage s = {.size = sizeof s, .layout = SAR_UI_LAYOUT_SIDEBAR_CONTENT, .id = "main", .title = "Probe", .title_key = "probe.title", .start_entry = "about"};
-    api->log("page main: %d", ui->page(ui->ctx, &s));
+    LOG("page main: %d", ui->page(ui->ctx, &s));
     SarUiNavItem n1 = {.size = sizeof n1, .page = "main", .id = "general", .label = "General", .badge = 2, .build = sidebar_general};
     SarUiNavItem n2 = {.size = sizeof n2, .page = "main", .id = "about", .label = "About", .order = 1, .build = sidebar_about};
-    api->log("nav: %d %d", ui->nav_item(ui->ctx, &n1), ui->nav_item(ui->ctx, &n2));
+    LOG("nav: %d %d", ui->nav_item(ui->ctx, &n1), ui->nav_item(ui->ctx, &n2));
     SarUiPage pp = {.size = sizeof pp, .layout = SAR_UI_LAYOUT_CONTENT, .id = "popup", .title = "Probe popup", .build = popup, .present = SAR_UI_PRESENT_POPUP, .subtitle = "subtitle"};
-    api->log("page popup: %d", ui->page(ui->ctx, &pp));
+    LOG("page popup: %d", ui->page(ui->ctx, &pp));
     SarUiTab t = {.size = sizeof t, .where = SAR_UI_TAB_OVERLAY, .id = "probe", .title = "Probe", .badge = 1, .page = "main", .title_key = "probe.title"};
-    api->log("tab: %d", ui->tab(ui->ctx, &t));
+    LOG("tab: %d", ui->tab(ui->ctx, &t));
     static const char doc[] = "# Probe\nA **document** set with document_set.\n\n- a bullet\n- [a link](https://example.com)\n\nThe end.";
-    api->log("document: %d", ui->document_set(ui->ctx, "readme", doc, sizeof doc - 1));
+    LOG("document: %d", ui->document_set(ui->ctx, "readme", doc, sizeof doc - 1));
     SarUiToast to = {.size = sizeof to, .tone = SAR_UI_TONE_INFO, .id = "start", .title = "Probe loaded", .text = "Open the menu (F1) for its tab.", .seconds = 10};
-    api->log("toast: %d", ui->toast(ui->ctx, &to));
+    LOG("toast: %d", ui->toast(ui->ctx, &to));
     static const char *const ans[] = {"Yes", "No"};
     SarUiAsk q = {.size = sizeof q, .style = SAR_UI_BUTTON_PRIMARY, .id = "hello", .title = "Probe question", .text = "Asked with SarUiApi.ask at start, SAR_UI_ASK_SHOW_NOW: shown without opening the menu.", .answers = ans, .n_answers = 2, .answer = answered, .flags = SAR_UI_ASK_SHOW_NOW};
-    api->log("ask: %d", ui->ask(ui->ctx, &q));
+    LOG("ask: %d", ui->ask(ui->ctx, &q));
     ui->on_close(ui->ctx, on_close, NULL);
     char v[8];
     if (ui->setting_get(ui->ctx, "on", v, sizeof v)) g_on = v[0] == '1';
     char dir[512];
-    if (ui->data_dir(ui->ctx, dir, sizeof dir)) api->log("data_dir %s", dir);
-    api->log("text: %s", ui->text(ui->ctx, "probe.title", "(no catalog)"));
+    if (ui->data_dir(ui->ctx, dir, sizeof dir)) LOG("data_dir %s", dir);
+    LOG("text: %s", ui->text(ui->ctx, "probe.title", "(no catalog)"));
     return 1;
 }
 
@@ -197,6 +239,13 @@ SAR_PLUGIN_EXPORT int sar_plugin_init(const SarPluginApi *a, uint32_t version, c
 
 SAR_PLUGIN_EXPORT int sar_ui_init(const SarUiApi *u, uint32_t v, const char **message) {
     (void)message;
-    api->log("sar_ui_init: version %u, same table: %s", v, u == ui ? "yes" : "no");
+    if (u->host == SAR_UI_HOST_LAUNCHER) {   // l'écran de démarrage : pas de sar_plugin_init avant
+        ui = u;
+        LOG("sar_ui_init in the launcher: version %u", v);
+        if (!setup()) return 1;
+    } else {
+        LOG("sar_ui_init: version %u, same table: %s", v, u == ui ? "yes" : "no");
+    }
+    start_screen();   // dans le jeu : gardés, pas montrés
     return 0;
 }

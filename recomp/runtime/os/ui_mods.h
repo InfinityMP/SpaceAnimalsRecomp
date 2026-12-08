@@ -1,8 +1,8 @@
 // Interface des mods dans le menu en jeu : l'extension « ui » des greffons (plugin/sar_ui.h), sur le menu de menu.cpp.
 //
-// ui_mods.cpp tient ce que les greffons inscrivent (pages, entrées de barre latérale, onglets, notifications,
-// questions, documents, catalogues de textes), leur construit les pages (build : une liste de descripteurs) et les
-// dessine avec l'allure du menu (menu_ui.h). menu.cpp lui donne l'onglet Mods, les onglets des greffons, les entrées
+// ui_coeur.cpp (commun au launcher) tient ce que les greffons inscrivent et leur construit les pages (build : une
+// liste de descripteurs) ; ui_mods.cpp les dessine avec l'allure du menu (menu_ui.h). menu.cpp lui donne l'onglet
+// Mods, les onglets des greffons, les entrées
 // quand une page d'un mod a la main, et le dessus de l'image (fenêtre surgissante, question, notifications).
 //
 // Fils : les inscriptions viennent de n'importe quel fil (sous verrou) ; construction, dessin et entrées sur le fil qui
@@ -14,32 +14,16 @@
 #include <vector>
 
 #include "menu_ui.h"
+#include "ui_hote.h"   // plugin_* (plugin.cpp), ui_extension, ui_oublier, ui_fermer_tout (ui_coeur.cpp)
 
 namespace hos {
-
-// ---- fournis par plugin.cpp (greffons chargés) ----
-int plugin_nombre();                                   // greffons inscrits (refusés compris)
-bool plugin_actif(int g);                              // chargé et accepté
-const char* plugin_mod(int g);                         // nom du mod
-const char* plugin_dossier(int g);                     // dossier du mod
-void plugin_journal_v(int g, const char* fmt, va_list ap);
-int plugin_reglage_lire(int g, const char* k, char* out, size_t cap);
-int plugin_reglage_ecrire(int g, const char* k, const char* v);
-std::string plugin_dossier_donnees(int g);             // <dossier des sauvegardes>/../mod-data/<mod>, créé ; "" sinon
-const char* plugin_version_port();                     // recomp/VERSION
-
-// ---- fournis par ui_mods.cpp à plugin.cpp ----
-// SarPluginApi.extension du greffon g : la table SarUiApi pour ("ui", 1), sinon nullptr
-const void* ui_extension(int g, const char* nom, uint32_t version);
-// greffon qui a refusé de se charger : ce qu'il a inscrit s'en va
-void ui_oublier(int g);
-// fin du jeu : on_close des greffons (une fois)
-void ui_fermer_tout();
 
 namespace menu {
 namespace mods {
 
-enum Act { HAUT, BAS, GAUCHE, DROITE, VALIDER, RETOUR };
+using Act = uic::Act;   // ui_hote.h : commun au launcher
+constexpr Act HAUT = uic::HAUT, BAS = uic::BAS, GAUCHE = uic::GAUCHE, DROITE = uic::DROITE, VALIDER = uic::VALIDER,
+              RETOUR = uic::RETOUR;
 
 // ---- onglets du menu : l'onglet Mods (k = -1) puis ceux des greffons (k = 0..nb_onglets()-1)
 int nb_onglets();

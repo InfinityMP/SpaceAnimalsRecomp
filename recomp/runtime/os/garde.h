@@ -1,4 +1,6 @@
-// Rappels des greffons sous garde (host_main.cpp) : une faute dans le code d'un greffon arrête ce rappel, pas le jeu.
+// Rappels des greffons sous garde : une faute dans le code d'un greffon arrête ce rappel, pas le programme. Réalisé
+// par host_main.cpp dans le jeu (après ses propres fautes attendues : mémoire de l'invité), par launcher/greffons.cpp
+// dans le launcher.
 #pragma once
 #include <cstdint>
 #include <string>

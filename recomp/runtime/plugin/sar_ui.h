@@ -3,8 +3,17 @@
 // mkw-recomp's "ui" ports by renaming. sar_plugin.h's SarPluginApi.extension("ui", 1) gives the table.
 //
 // What this runtime does today (docs/PLUGIN-ABI.md, "UI"); everything else is as described below:
-//   - the game only (SAR_UI_HOST_GAME). The launcher is a separate program that does not load plugins yet: the
-//     sar_ui_init export is not called, home items and welcome steps are kept and not shown;
+//   - both hosts. The launcher (SAR_UI_HOST_LAUNCHER) loads the plugin/ library of each enabled mod that exports
+//     sar_ui_init and calls it with the table; sar_plugin_init is not called there. It closes every plugin's UI
+//     (on_close) when the game starts, when the player quits and when a mod is disabled, removed or updated, and
+//     calls sar_ui_init again when the game exits or the mod is enabled again. In the game (SAR_UI_HOST_GAME) home
+//     items and welcome steps are kept and not shown;
+//   - on the start screen: CONTENT and SIDEBAR_CONTENT pages in the launcher's panel, DRAWER pages at the right,
+//     POPUP pages in a card over the home; DOCK, CARD and SIDEBAR home items as chips of the top bar, SHORTCUT items
+//     above the bottom band (F and X on a keyboard); the Mods page shows Options for a mod that has a page
+//     "options"; toasts at the bottom right. Tabs are the in-game menu's: none on the start screen. Canvases are not
+//     drawn there (their box stays empty). "core:mods", "core:settings" ("/game", "/graphics", "/controls") and
+//     "core:setup" open the launcher's own pages;
 //   - the in-game menu (F1) is the overlay: the mods' tabs follow the runtime's own, the Mods tab lists the mods and
 //     opens a mod's page "options"; pages, drawers and popups are drawn in the menu's panel and look; questions and
 //     toasts over anything, a popup over the game too (the game waits for no input while it shows);

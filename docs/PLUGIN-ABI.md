@@ -104,6 +104,15 @@ plugin design extends it:
   `core_away`/`core_back` are no-ops for mkw-recomp sources.
 - A plugin's own threads never call guest code. They queue work for `on_guest_frame`, which runs on the guest thread
   inside `nvnQueuePresentTexture` (hle_gfx.cpp) once per frame, or for an override the game calls often.
+- `vreg_get` / `vreg_set` read and write `v0`-`v31` (16 bytes each), which `SarCpu` leaves out: an override of a
+  function that takes or returns floating-point or vector values goes through them, never through `CPUState`'s
+  offsets.
+- `fiber_to_thread(c)` is `SwitchToFiber(0)`: the guest thread leaves its current nn::os fiber for its own context,
+  on the runtime's fiber implementation (`hle_os.cpp`), so a mod that overrides SwitchToFiber can handle 0 itself.
+- `guest_alloc` / `guest_free`: zeroed, 16-byte-aligned guest memory from any thread (64 MiB shared by all plugins,
+  in the kernel area, committed on use). Use it for what a plugin hands to the game or to a system service: a host
+  pointer from the plugin's own heap does not fit an IPC buffer descriptor (39 bits). The game's `free()` never sees
+  these blocks.
 
 ## Network
 
@@ -120,7 +129,7 @@ online is entirely the mod's work, done with the generic entries above, as MKWMP
 - A runtime replacement the mod must correct is chained, not patched: `override_symbol` on the same name, then
   `stock(name)` or `call_original` for the cases it leaves alone.
 
-Memory a plugin hands to the runtime's services as a guest buffer must be guest memory (the game's heap or room on
+Memory a plugin hands to the runtime's services as a guest buffer must be guest memory (`guest_alloc`, or room on
 the guest stack): an IPC buffer descriptor holds 39 bits of address.
 
 ## Input and the session lock
@@ -188,6 +197,7 @@ fault anywhere else would.
 | `input_filter` | same |
 | overlay, settings tab, mod page, popups, toasts | extension "ui" (`sar_ui.h`, `ui_mods.cpp`) |
 | sockets reaching the internet | override nn::socket / nn::nifm (the runtime stays offline) |
+| (SAR additions) vector registers, SwitchToFiber(0), guest memory for service buffers | `vreg_get/set`, `fiber_to_thread`, `guest_alloc/free` |
 | symbol import for Ghidra | `guest_exports`, `function_starts`; `RECOMP_DUMP_SYMBOLS=<file>` writes both as text at startup |
 
 ## Status

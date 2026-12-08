@@ -511,6 +511,92 @@ int api_session_lock(int locked) {
     return avant ? 1 : 0;
 }
 
+// ---------------------------------------------------------------- registres vectoriels, fibres
+int api_vreg_get(const SarCpu* c, int n, void* out16) {
+    if (!c || !out16 || n < 0 || n > 31) return 0;
+    memcpy(out16, &reinterpret_cast<const CPUState*>(c)->v[n], 16);
+    return 1;
+}
+int api_vreg_set(SarCpu* c, int n, const void* in16) {
+    if (!c || !in16 || n < 0 || n > 31) return 0;
+    memcpy(&reinterpret_cast<CPUState*>(c)->v[n], in16, 16);
+    return 1;
+}
+int api_fiber_to_thread(SarCpu* c) {
+    CPUState* ctx = reinterpret_cast<CPUState*>(c);
+    if (!ctx || ctx != current_ctx()) {
+        static std::atomic<int> dits{0};
+        if (dits++ < 5) HLOG("mod", "fiber_to_thread refused: not the calling guest thread's SarCpu");
+        return 0;
+    }
+    fibre_vers_contexte_du_fil(ctx);
+    return 1;
+}
+
+// ---------------------------------------------------------------- mémoire invitée des greffons
+// 64 Mo dans la zone noyau (adresses sur 39 bits, comme toute la mémoire du jeu), engagés à la demande ; premier bloc
+// libre qui convient, blocs voisins fusionnés à la libération. Rien n'y est jamais rendu au jeu.
+constexpr uint64_t kTasTaille = 64ull << 20;
+std::mutex g_tas_lk;
+uint64_t g_tas = 0;                            // 0 : pas encore réservé, ~0 : réservation impossible
+std::map<uint64_t, uint64_t> g_tas_libres;     // adresse → taille
+std::unordered_map<uint64_t, uint64_t> g_tas_pris;
+uint64_t api_guest_alloc(size_t taille) {
+    if (!taille || taille > kTasTaille) return 0;
+    const uint64_t t = (taille + 15) & ~15ull;
+    std::lock_guard<std::mutex> lk(g_tas_lk);
+    if (!g_tas) {
+        const uint64_t a = mem_find_free(KMISC_BASE + KMISC_SIZE / 2, USER_EXC_CTX, kTasTaille, 0x10000);
+        if (a && mem_commit_lazy(a, kTasTaille)) {
+            mem_set(a, kTasTaille, MS_NORMAL, MP_RW);
+            g_tas = a;
+            g_tas_libres[a] = kTasTaille;
+            HLOG("mod", "guest memory for plugins: 0x%llx (%llu MiB)", (unsigned long long)a,
+                 (unsigned long long)(kTasTaille >> 20));
+        } else {
+            g_tas = ~0ull;
+            HLOG("mod", "guest_alloc: no room for the plugins' guest memory");
+        }
+    }
+    for (auto it = g_tas_libres.begin(); it != g_tas_libres.end(); ++it) {
+        if (it->second < t) continue;
+        const uint64_t a = it->first, reste = it->second - t;
+        g_tas_libres.erase(it);
+        if (reste) g_tas_libres[a + t] = reste;
+        g_tas_pris[a] = t;
+        memset((void*)a, 0, t);
+        return a;
+    }
+    static std::atomic<int> dits{0};
+    if (dits++ < 5) HLOG("mod", "guest_alloc(%llu): out of plugin guest memory", (unsigned long long)taille);
+    return 0;
+}
+void api_guest_free(uint64_t a) {
+    if (!a) return;
+    std::lock_guard<std::mutex> lk(g_tas_lk);
+    auto p = g_tas_pris.find(a);
+    if (p == g_tas_pris.end()) {
+        static std::atomic<int> dits{0};
+        if (dits++ < 5) HLOG("mod", "guest_free(0x%llx): not a guest_alloc block, ignored", (unsigned long long)a);
+        return;
+    }
+    uint64_t debut = a, taille = p->second;
+    g_tas_pris.erase(p);
+    auto suiv = g_tas_libres.lower_bound(debut);
+    if (suiv != g_tas_libres.end() && suiv->first == debut + taille) {
+        taille += suiv->second;
+        suiv = g_tas_libres.erase(suiv);
+    }
+    if (suiv != g_tas_libres.begin()) {
+        auto prec = std::prev(suiv);
+        if (prec->first + prec->second == debut) {
+            prec->second += taille;
+            return;
+        }
+    }
+    g_tas_libres[debut] = taille;
+}
+
 // ---------------------------------------------------------------- chargement
 std::vector<std::string> mods_actives(int argc, char** argv) {
     std::string liste = settings().mods;
@@ -644,6 +730,11 @@ void remplir_api(int i, const std::string& version) {
     a.on_guest_frame = api_on_guest_frame;
     a.session_lock = api_session_lock;
     a.extension = kPropres[(size_t)i].extension;   // « ui » (ui_mods.cpp)
+    a.vreg_get = api_vreg_get;
+    a.vreg_set = api_vreg_set;
+    a.fiber_to_thread = api_fiber_to_thread;
+    a.guest_alloc = api_guest_alloc;
+    a.guest_free = api_guest_free;
 }
 
 // Un greffon : chargé, puis sar_plugin_init ; faux s'il refuse ou ne se charge pas (message pour le joueur dans `msg`)

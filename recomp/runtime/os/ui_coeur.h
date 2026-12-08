@@ -223,7 +223,8 @@ void journal(int g, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 std::string couper(const char* t, size_t max);   // UTF-8 coupé à max octets sur un caractère entier
 std::string ch(const char* t);                   // couper(t, 1023)
 bool id_valide(const char* id);
-const char* T(const char* en, const char* fr);   // texte du runtime, anglais ou français
+// texte du runtime dans la langue du menu : fr, en, ou la clé dans runtime/os/langues/<code>.inc (anglais à défaut)
+const char* T(const char* cle, const char* en, const char* fr);
 int greffon_de(void* ctx);                       // ctx d'une table → greffon actif, -1 sinon
 bool texture_de(int g, uint32_t t);              // la texture t est-elle au greffon g ?
 std::string titre_de(int g, const std::string& titre, const std::string& cle);   // titre dans la langue du moment

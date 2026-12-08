@@ -15,6 +15,8 @@
 #include "audio_out.h"
 #include "menu_ui.h"
 #include "settings.h"
+#include "textes_runtime.h"
+#include "ui_hote.h"   // uih::langue : la langue du menu
 #include "ui_mods.h"
 
 #include <atomic>
@@ -245,8 +247,13 @@ const Texte TEXTES[] = {
     {"l_ko", "Coréen", "Korean"},
     {"l_zh-Hans", "Chinois simplifié", "Simplified Chinese"},
     {"l_zh-Hant", "Chinois traditionnel", "Traditional Chinese"},
+    // une valeur en pour cent (curseurs) ; la touche Maj dans une combinaison (« Maj + F2 »)
+    {"fmt_pourcent", "%d %%", "%d%%"},
+    {"maj", "Maj", "Shift"},
 };
-bool g_fr = false;
+// la langue du menu, celle des pages des mods (uih::langue : le choix du launcher, sinon celle du jeu) ; les langues
+// autres que le français et l'anglais dans langues/<code>.inc (textes_runtime.cpp), l'anglais pour une clé absente
+std::string g_langue = "en";
 const char* T(const char* cle) {
     static const std::unordered_map<std::string, const Texte*> table = [] {
         std::unordered_map<std::string, const Texte*> m;
@@ -255,11 +262,14 @@ const char* T(const char* cle) {
     }();
     const auto it = table.find(cle);
     if (it == table.end()) return cle;
-    return g_fr ? it->second->fr : it->second->en;
+    if (g_langue == "fr") return it->second->fr;
+    if (g_langue != "en")
+        if (const char* t = textes::chercher(g_langue, cle)) return t;
+    return it->second->en;
 }
 std::string pourcent(int v) {
     char b[24];
-    snprintf(b, sizeof b, g_fr ? "%d %%" : "%d%%", v);
+    snprintf(b, sizeof b, T("fmt_pourcent"), v);
     return b;
 }
 
@@ -608,7 +618,7 @@ std::string nom_entree(int e) { return T(("e_" + std::to_string(e)).c_str()); }
 std::string nom_combinaison(unsigned t) {
     std::string r;
     if (t & Settings::MODIF_CTRL) r += "Ctrl + ";
-    if (t & Settings::MODIF_SHIFT) r += g_fr ? "Maj + " : "Shift + ";
+    if (t & Settings::MODIF_SHIFT) r += std::string(T("maj")) + " + ";
     if (t & Settings::MODIF_ALT) r += "Alt + ";
     return r + hote::nom_touche(t & 0xFFFF);
 }
@@ -892,7 +902,7 @@ bool bascule_manette() {
 
 void init() {
     g_pret = true;
-    g_fr = language_code().compare(0, 2, "fr") == 0;
+    g_langue = textes::catalogue(uih::langue());
     g_cartes = hote::cartes();
     g_c = choix_de(settings());
     g_c.volume = audio_out::volume();
@@ -1052,7 +1062,12 @@ void dessiner_menu(ui::Ctx& c) {
         const float xr = b.x - bord;
         const ImU32 col = v.alerte || v.attend ? kAmbre : choisi ? kVert : kVertPale;
         if (v.genre == G_CURSEUR) {
-            const float fl = 16 * s, nombre = 64 * s, piste = 190 * s, x1 = xr - fl - nombre, x0 = x1 - piste, ep = 3 * s;
+            // la place du nombre : la plus large des valeurs qu'un curseur montre dans cette langue (100 %, et les mots de
+            // zéro, « Off », « Muet »), pour que la piste ne bouge pas quand la valeur change
+            float nombre = 64 * s;
+            for (const std::string& t : {pourcent(100), std::string(T("aucune")), std::string(T("muet")), v.valeur})
+                nombre = std::max(nombre, taille_de(c.f.gras, px, t.c_str()).x + 12 * s);
+            const float fl = 16 * s, piste = 190 * s, x1 = xr - fl - nombre, x0 = x1 - piste, ep = 3 * s;
             c.d->AddRectFilled(ImVec2(x0, ym - ep), ImVec2(x1, ym + ep), alpha(kVertFonce, 0.45f), ep);
             c.d->AddRectFilled(ImVec2(x0, ym - ep), ImVec2(x0 + piste * v.part, ym + ep), choisi ? kVert : kVertFonce, ep);
             c.d->AddCircleFilled(ImVec2(x0 + piste * v.part, ym), 7 * s, choisi ? kBlanc : kVertPale);

@@ -15,7 +15,7 @@ import sys
 ICI = os.path.dirname(os.path.abspath(__file__))
 # greffons.cpp et ui_coeur.cpp : les interfaces des mods (plugin/sar_ui.h), le cœur partagé avec le jeu
 SOURCES = ["lanceur.cpp", "dessin.cpp", "video.cpp", "textes.cpp", "textes_langues.cpp", "manette.cpp", "greffons.cpp",
-           os.path.join("..", "runtime", "os", "ui_coeur.cpp")]
+           os.path.join("..", "runtime", "os", "ui_coeur.cpp"), os.path.join("..", "runtime", "os", "textes_runtime.cpp")]
 LIBS = ["-ld3d11", "-ldxgi", "-ld2d1", "-ldwrite", "-lwindowscodecs", "-lmfplat", "-lmfreadwrite", "-lmfuuid", "-lole32",
         "-loleaut32", "-luuid", "-lshell32", "-lshlwapi", "-ldwmapi", "-lwinmm"]
 

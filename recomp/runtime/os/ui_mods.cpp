@@ -108,16 +108,16 @@ void rafraichir(Surface& s) {
             d.g = D_ACTION;
             d.id = "mod:" + mod;
             d.label = mod;
-            d.valeur = !actif ? T("Not loaded", "Non chargé")
-                       : options ? T("Options", "Options")
-                       : panne ? T("Menu stopped", "Menu arrêté")
-                               : T("Loaded", "Chargé");
+            d.valeur = !actif ? T("ui_non_charge", "Not loaded", "Non chargé")
+                       : options ? T("ui_options", "Options", "Options")
+                       : panne ? T("ui_menu_stoppe", "Menu stopped", "Menu arrêté")
+                               : T("ui_charge", "Loaded", "Chargé");
             d.aide = std::string(plugin_dossier(g)) +
-                     (!actif ? T("\nThe mod declined to load: see recomp_run.log.", "\nLe mod a refusé de se charger : voir recomp_run.log.")
+                     (!actif ? T("ui_refus", "\nThe mod declined to load: see recomp_run.log.", "\nLe mod a refusé de se charger : voir recomp_run.log.")
                       : options ? ""
-                      : panne ? T("\nAn error in the mod's menu stopped it until the next start: see recomp_run.log.",
+                      : panne ? T("ui_panne", "\nAn error in the mod's menu stopped it until the next start: see recomp_run.log.",
                                   "\nUne erreur dans le menu du mod l'a arrêté jusqu'au prochain lancement : voir recomp_run.log.")
-                              : T("\nThis mod has no options page.", "\nCe mod n'a pas de page d'options."));
+                              : T("ui_sans_options", "\nThis mod has no options page.", "\nCe mod n'a pas de page d'options."));
             d.inerte = !actif;
             d.courant = greffon;
             s.descs.push_back(d);
@@ -126,14 +126,14 @@ void rafraichir(Surface& s) {
         if (s.descs.empty()) {
             Desc d;
             d.g = D_TEXTE;
-            d.label = T("No mod is enabled. Put a mod in the game folder's mods/ and enable it in recomp.ini (mods = ...) or "
+            d.label = T("ui_aucun_mod", "No mod is enabled. Put a mod in the game folder's mods/ and enable it in recomp.ini (mods = ...) or "
                         "with --mod <name>.",
                         "Aucun mod activé. Mettre un mod dans mods/ du dossier du jeu et l'activer dans recomp.ini (mods = ...) "
                         "ou avec --mod <nom>.");
             d.ton = SAR_UI_TONE_DIM;
             s.descs.push_back(d);
         }
-        s.titre = T("Mods", "Mods");
+        s.titre = T("ui_mods", "Mods", "Mods");
         return;
     }
     rafraichir_greffon(s);
@@ -673,7 +673,7 @@ void dessiner_question(Ctx& c, const std::string& titre, const std::string& text
     y += paragraphe(c, c.f.texte, 16 * u, ImVec2(a.x + bord, y), kTexte, texte.c_str(), l) + 16 * u;
     for (int k = 0; k < n; k++) {
         const bool annuler = k == n - 1, sel = k == choix;
-        const std::string t = annuler ? T("Cancel", "Annuler") : reponses[k];
+        const std::string t = annuler ? T("ui_cancel", "Cancel", "Annuler") : reponses[k];
         const ImU32 fond = !annuler && k == 0 && style == SAR_UI_BUTTON_DANGER ? rvb(0x7A1F1F)
                            : !annuler && k == 0 && style == SAR_UI_BUTTON_PRIMARY ? kVertFonce : rvb(0x0C1F14);
         const ImVec2 p0(a.x + bord, y), p1(b.x - bord, y + hb);
@@ -789,7 +789,7 @@ int nb_onglets() {
     return (int)onglets_tries().size();
 }
 std::string titre_onglet(int k) {
-    if (k < 0) return T("Mods", "Mods");
+    if (k < 0) return T("ui_mods", "Mods", "Mods");
     OngletR o;
     {
         std::lock_guard<std::mutex> lk(g_mx);
@@ -1013,7 +1013,7 @@ void dessiner_dessus(Ctx& c, bool menu_ouvert) {
         std::string aide;
         dessiner_descs(c, s, ImVec2(a.x, a.y + hh + 4 * u), ImVec2(b.x, b.y - hi), &aide, true);
         c.d->AddLine(ImVec2(a.x, b.y - hi), ImVec2(b.x, b.y - hi), kTrait, std::max(1.0f, u));
-        const Invite in[] = {{kValider, T("OK", "OK"), "Enter"}, {kRetour, T("Back", "Retour"), "Esc"}};
+        const Invite in[] = {{kValider, T("ui_ok", "OK", "OK"), "Enter"}, {kRetour, T("ui_back", "Back", "Retour"), "Esc"}};
         const float ipx = 14 * u, iw = invites(c, ImVec2(0, 0), in, 2, ipx, false);
         invites(c, ImVec2(b.x - 22 * u - iw, b.y - hi + (hi - ipx - 10 * u) * 0.5f), in, 2, ipx, true);
         if (!aide.empty()) texte_milieu(c, c.f.texte, 13 * u, a.x + 22 * u, b.y - hi * 0.5f, kGris, aide.c_str());

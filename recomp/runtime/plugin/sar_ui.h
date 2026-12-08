@@ -106,8 +106,8 @@
 //     with DirectWrite or Pango. The in-game menu draws Arabic, Devanagari, Thai, Chinese, Japanese and Korean with
 //     the system's fonts and joins Arabic itself; it has no shaping engine, so a Devanagari consonant cluster shows
 //     its virama (क्ष as क, virama, ष) where the start screen draws one shape;
-// i18n(ctx, key) is something else: the runtime's own text for a key of its catalog ("back", "ok"...), where a plugin
-// wants the exact wording of the runtime. SarUiBuilder.language names the menu language for what a catalog cannot do.
+// i18n(ctx, key) is something else: the runtime's own text for a key of its catalog ("back", "ok"...), in the menu
+// language (any of the 25 above), where a plugin wants the exact wording of the runtime. SarUiBuilder.language names the menu language for what a catalog cannot do.
 //
 // Limits (a call past one is refused and logged, never fatal): ids 1 to 63 of letters, digits and . _ - : /; a
 // title 127 bytes, a subtitle or toast text 255, a builder string 1023 (longer text is cut at a character). Per

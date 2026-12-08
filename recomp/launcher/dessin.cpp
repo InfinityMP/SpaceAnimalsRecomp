@@ -2189,7 +2189,7 @@ void dessiner_desc(uic::Surface& s, int si, int i, float x0, float y, float x1, 
     case uic::D_PLAGE: {
         texte(w8(d.label), F_CORPS, x0, y + 9, ct, 1.f, 0.3f, 0, l * 0.5f);
         const float sx0 = x1 - std::min(240.f, l * 0.48f);
-        const std::wstring v = d.g == uic::D_BASCULE ? w8(d.courant ? uic::T("On", "Oui") : uic::T("Off", "Non")) : w8(d.valeur);
+        const std::wstring v = d.g == uic::D_BASCULE ? w8(d.courant ? uic::T("oui", "On", "Oui") : uic::T("non", "Off", "Non")) : w8(d.valeur);
         const int zg = inerte ? Z_AUCUNE : zone_g(gf::C_GAUCHE, si, i, 0, D2D1::RectF(sx0, y + 4, (sx0 + x1) / 2, y + 30), vy0, vy1);
         const int zd = inerte ? Z_AUCUNE : zone_g(gf::C_DROITE, si, i, 0, D2D1::RectF((sx0 + x1) / 2, y + 4, x1, y + 30), vy0, vy1);
         // (zone_g a déjà déclaré les deux moitiés ; selecteur_g les reprend pour la manette et le survol)
@@ -2433,7 +2433,7 @@ void question_g(const std::string& titre, const std::string& texte_q, const std:
     for (int k = 0; k < n; k++, y += 36) {
         const bool dernier = k == n - 1;
         const int z = gf::zone(gf::C_REPONSE, si, k);
-        const std::wstring t = dernier ? w8(uic::T("Cancel", "Annuler")) : w8(reponses[k]);
+        const std::wstring t = dernier ? w8(uic::T("ui_cancel", "Cancel", "Annuler")) : w8(reponses[k]);
         if (!dernier && k == 0 && style == SAR_UI_BUTTON_PRIMARY) rect(x0 + 28, y, x1 - 28, y + 30, VERT_FONCE, 0.5f);
         if (!dernier && k == 0 && style == SAR_UI_BUTTON_DANGER) rect(x0 + 28, y, x1 - 28, y + 30, 0xFF6060, 0.25f);
         bouton_contour(x0 + 28, y, x1 - 28, y + 30, t.c_str(), z);

@@ -8,6 +8,8 @@
 //   4. les surfaces : construction, focus, valeurs changées, saisie et clavier à l'écran, notifications, questions.
 #include "ui_coeur.h"
 
+#include "textes_runtime.h"
+
 #include <cmath>
 #include <cstdarg>
 
@@ -42,11 +44,16 @@ bool id_valide(const char* id) {
     return n <= 63;
 }
 
-// textes du runtime (anglais, français) : les rares mots que l'interface des mods ajoute au menu
-bool francais() {
-    return uih::langue().compare(0, 2, "fr") == 0;   // le launcher change de langue sans redémarrer
+// textes du runtime : les rares mots que l'interface des mods ajoute au menu. Français et anglais ici ; les 23 autres
+// langues dans runtime/os/langues/<code>.inc (textes_runtime.cpp), sous la même clé ; l'anglais pour une clé absente.
+// La langue est relue à chaque fois : le launcher en change sans redémarrer.
+const char* T(const char* cle, const char* en, const char* fr) {
+    const std::string cat = textes::catalogue(uih::langue());
+    if (cat == "fr") return fr;
+    if (cat != "en")
+        if (const char* t = textes::chercher(cat, cle)) return t;
+    return en;
 }
-const char* T(const char* en, const char* fr) { return francais() ? fr : en; }
 
 // ======================================================================== 1. registre
 Icone icone_de(const SarUiIcon* i) {
@@ -101,11 +108,11 @@ const char* ui_i18n(void*, const char* key) {
     if (!key) return nullptr;
     static const struct {
         const char *k, *en, *fr;
-    } kTextes[] = {{"back", "Back", "Retour"}, {"ok", "OK", "OK"},         {"cancel", "Cancel", "Annuler"},
-                   {"yes", "Yes", "Oui"},       {"no", "No", "Non"},       {"close", "Close", "Fermer"},
-                   {"options", "Options", "Options"}, {"mods", "Mods", "Mods"}, {"loading", "Loading…", "Chargement…"}};
+    } kTextes[] = {{"ui_back", "Back", "Retour"}, {"ui_ok", "OK", "OK"},     {"ui_cancel", "Cancel", "Annuler"},
+                   {"ui_yes", "Yes", "Oui"},    {"ui_no", "No", "Non"},    {"ui_close", "Close", "Fermer"},
+                   {"ui_options", "Options", "Options"}, {"ui_mods", "Mods", "Mods"}, {"ui_loading", "Loading…", "Chargement…"}};
     for (auto& t : kTextes)
-        if (!strcmp(t.k, key)) return T(t.en, t.fr);
+        if (!strncmp(t.k, "ui_", 3) && !strcmp(t.k + 3, key)) return T(t.k, t.en, t.fr);
     return nullptr;
 }
 
@@ -832,7 +839,7 @@ void en_panne(int g, const char* quoi, const FauteGardee& f) {
     detruire_textures(g);
     journal(g, "ui: %s at %s in its %s callback: the mod's UI is removed until the next start", nom_faute(f.code),
             lieu_hote(f.adresse).c_str(), quoi);
-    uih::avis(mod + T(": its menu stopped after an error (see ", " : son menu s'est arrêté après une erreur (voir ") + uih::journal_nom() + ")", 10);
+    uih::avis(mod + T("ui_menu_arrete", ": its menu stopped after an error (see ", " : son menu s'est arrêté après une erreur (voir ") + uih::journal_nom() + ")", 10);
     if (cb) {
         struct A {
             void (*cb)(void*);
@@ -1375,11 +1382,11 @@ std::vector<std::vector<Touche>> touches_de(uint32_t drapeaux) {
         ligne(nom ? (maj ? "ZXCVBNM_-" : "zxcvbnm_-") : maj ? "ZXCVBNM,." : "zxcvbnm,.");
     }
     std::vector<Touche> bas;
-    if (!chiffres && !code && (g_clavier_page == 0 || nom)) bas.push_back({TG_MAJ, T("Shift", "Maj"), 1.5f});
+    if (!chiffres && !code && (g_clavier_page == 0 || nom)) bas.push_back({TG_MAJ, T("ui_maj", "Shift", "Maj"), 1.5f});
     if (!chiffres && !code && !nom) bas.push_back({TG_PAGE, g_clavier_page ? "ABC" : "?123", 1.5f});
-    if (!chiffres && !code && !nom) bas.push_back({TG_ESPACE, T("Space", "Espace"), 4});
-    bas.push_back({TG_EFFACER, T("Delete", "Effacer"), 2});
-    bas.push_back({TG_OK, T("OK", "OK"), 2});
+    if (!chiffres && !code && !nom) bas.push_back({TG_ESPACE, T("ui_espace", "Space", "Espace"), 4});
+    bas.push_back({TG_EFFACER, T("ui_effacer", "Delete", "Effacer"), 2});
+    bas.push_back({TG_OK, T("ui_ok", "OK", "OK"), 2});
     r.push_back(std::move(bas));
     return r;
 }

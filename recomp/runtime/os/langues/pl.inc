@@ -163,6 +163,7 @@
 {"ui_close", "Zamknij"},
 {"ui_options", "Opcje"},
 {"ui_mods", "Mody"},
+{"ui_onglet_mods", "MODY"},
 {"ui_loading", "Wczytywanie…"},
 {"ui_menu_arrete", ": jego menu zatrzymało się po błędzie (zobacz "},
 {"ui_maj", "Shift"},

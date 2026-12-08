@@ -167,6 +167,7 @@
 {"ui_close", "閉じる"},
 {"ui_options", "設定"},
 {"ui_mods", "MOD"},
+{"ui_onglet_mods", "MOD"},
 {"ui_loading", "読み込み中…"},
 {"ui_non_charge", "未読み込み"},
 {"ui_menu_stoppe", "メニュー停止"},

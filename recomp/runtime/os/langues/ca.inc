@@ -167,6 +167,7 @@
 {"ui_close", "Tancar"},
 {"ui_options", "Opcions"},
 {"ui_mods", "Mods"},
+{"ui_onglet_mods", "MODS"},
 {"ui_loading", "S'està carregant…"},
 {"ui_non_charge", "No carregat"},
 {"ui_menu_stoppe", "Menú aturat"},

@@ -167,6 +167,7 @@
 {"ui_close", "닫기"},
 {"ui_options", "옵션"},
 {"ui_mods", "모드"},
+{"ui_onglet_mods", "모드"},
 {"ui_loading", "불러오는 중…"},
 {"ui_non_charge", "불러오지 않음"},
 {"ui_menu_stoppe", "메뉴 중지됨"},

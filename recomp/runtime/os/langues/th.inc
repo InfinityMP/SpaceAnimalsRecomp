@@ -163,6 +163,7 @@
 {"ui_close", "ปิด"},
 {"ui_options", "ตัวเลือก"},
 {"ui_mods", "ม็อด"},
+{"ui_onglet_mods", "ม็อด"},
 {"ui_loading", "กำลังโหลด…"},
 {"ui_menu_arrete", ": เมนูหยุดทำงานหลังเกิดข้อผิดพลาด (ดู "},
 {"ui_maj", "Shift"},

@@ -163,6 +163,7 @@
 {"ui_close", "Tutup"},
 {"ui_options", "Opsi"},
 {"ui_mods", "Mod"},
+{"ui_onglet_mods", "MOD"},
 {"ui_loading", "Memuat…"},
 {"ui_menu_arrete", ": menunya berhenti karena terjadi error (lihat "},
 {"ui_maj", "Shift"},

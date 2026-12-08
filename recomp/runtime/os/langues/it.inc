@@ -163,6 +163,7 @@
 {"ui_close", "Chiudi"},
 {"ui_options", "Opzioni"},
 {"ui_mods", "Mod"},
+{"ui_onglet_mods", "MOD"},
 {"ui_loading", "Caricamento…"},
 {"ui_menu_arrete", ": il suo menu si è fermato dopo un errore (vedi "},
 {"ui_maj", "Maiusc"},

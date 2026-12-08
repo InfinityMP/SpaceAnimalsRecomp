@@ -163,6 +163,7 @@
 {"ui_close", "Fechar"},
 {"ui_options", "Opções"},
 {"ui_mods", "Mods"},
+{"ui_onglet_mods", "MODS"},
 {"ui_loading", "Carregando…"},
 {"ui_menu_arrete", ": o menu do mod parou após um erro (veja "},
 {"ui_maj", "Shift"},

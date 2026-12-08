@@ -163,6 +163,7 @@
 {"ui_close", "إغلاق"},
 {"ui_options", "الخيارات"},
 {"ui_mods", "التعديلات"},
+{"ui_onglet_mods", "التعديلات"},
 {"ui_loading", "جارٍ التحميل…"},
 {"ui_menu_arrete", ": توقفت قائمته بعد خطأ (راجع "},
 {"ui_maj", "Shift"},

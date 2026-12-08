@@ -163,6 +163,7 @@
 {"ui_close", "बंद करें"},
 {"ui_options", "विकल्प"},
 {"ui_mods", "मॉड"},
+{"ui_onglet_mods", "मॉड"},
 {"ui_loading", "लोड हो रहा है…"},
 {"ui_menu_arrete", ": इसका मेनू एक गड़बड़ी के बाद रुक गया (देखें "},
 {"ui_maj", "Shift"},

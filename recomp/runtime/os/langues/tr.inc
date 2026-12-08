@@ -163,6 +163,7 @@
 {"ui_close", "Kapat"},
 {"ui_options", "Seçenekler"},
 {"ui_mods", "Modlar"},
+{"ui_onglet_mods", "MODLAR"},
 {"ui_loading", "Yükleniyor…"},
 {"ui_menu_arrete", ": menüsü bir hatadan sonra durdu (bkz. "},
 {"ui_maj", "Shift"},

@@ -789,7 +789,7 @@ int nb_onglets() {
     return (int)onglets_tries().size();
 }
 std::string titre_onglet(int k) {
-    if (k < 0) return T("ui_mods", "Mods", "Mods");
+    if (k < 0) return T("ui_onglet_mods", "MODS", "MODS");   // en capitales comme les onglets du menu
     OngletR o;
     {
         std::lock_guard<std::mutex> lk(g_mx);

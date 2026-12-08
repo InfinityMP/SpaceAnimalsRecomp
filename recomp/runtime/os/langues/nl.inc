@@ -163,6 +163,7 @@
 {"ui_close", "Sluiten"},
 {"ui_options", "Opties"},
 {"ui_mods", "Mods"},
+{"ui_onglet_mods", "MODS"},
 {"ui_loading", "Laden…"},
 {"ui_menu_arrete", ": het menu is gestopt na een fout (zie "},
 {"ui_maj", "Shift"},

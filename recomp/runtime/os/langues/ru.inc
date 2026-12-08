@@ -163,6 +163,7 @@
 {"ui_close", "Закрыть"},
 {"ui_options", "Параметры"},
 {"ui_mods", "Моды"},
+{"ui_onglet_mods", "МОДЫ"},
 {"ui_loading", "Загрузка…"},
 {"ui_menu_arrete", ": его меню остановилось из-за ошибки (см. "},
 {"ui_maj", "Shift"},

@@ -167,6 +167,7 @@
 {"ui_close", "關閉"},
 {"ui_options", "選項"},
 {"ui_mods", "模組"},
+{"ui_onglet_mods", "模組"},
 {"ui_loading", "載入中…"},
 {"ui_non_charge", "未載入"},
 {"ui_menu_stoppe", "選單已停止"},

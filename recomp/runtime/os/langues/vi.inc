@@ -163,6 +163,7 @@
 {"ui_close", "Đóng"},
 {"ui_options", "Tùy chọn"},
 {"ui_mods", "Mod"},
+{"ui_onglet_mods", "MOD"},
 {"ui_loading", "Đang tải…"},
 {"ui_menu_arrete", ": menu của mod đã dừng do gặp lỗi (xem "},
 {"ui_maj", "Shift"},

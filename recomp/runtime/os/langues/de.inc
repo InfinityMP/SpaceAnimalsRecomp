@@ -163,6 +163,7 @@
 {"ui_close", "Schließen"},
 {"ui_options", "Optionen"},
 {"ui_mods", "Mods"},
+{"ui_onglet_mods", "MODS"},
 {"ui_loading", "Wird geladen …"},
 {"ui_menu_arrete", ": Sein Menü wurde nach einem Fehler beendet (siehe "},
 {"ui_maj", "Umschalt"},

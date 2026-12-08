@@ -167,6 +167,7 @@
 {"ui_close", "Pechar"},
 {"ui_options", "Opcións"},
 {"ui_mods", "Mods"},
+{"ui_onglet_mods", "MODS"},
 {"ui_loading", "Cargando…"},
 {"ui_non_charge", "Non cargado"},
 {"ui_menu_stoppe", "Menú detido"},

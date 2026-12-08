@@ -167,6 +167,7 @@
 {"ui_close", "Itxi"},
 {"ui_options", "Aukerak"},
 {"ui_mods", "Modak"},
+{"ui_onglet_mods", "MODAK"},
 {"ui_loading", "Kargatzen…"},
 {"ui_non_charge", "Kargatu gabe"},
 {"ui_menu_stoppe", "Menua geldituta"},

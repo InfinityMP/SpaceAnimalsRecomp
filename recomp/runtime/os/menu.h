@@ -36,7 +36,7 @@ void caractere(uint32_t cp);
 // ---- lecture des entrées (input.cpp, fil du jeu) ----
 // État brut des manettes à chaque lecture : entrées appuyées (un bit par Settings::P_*, par position, sans les
 // réglages du joueur) et stick gauche (±32767, haut = +y).
-void manette(uint32_t entrees, int32_t lx, int32_t ly);
+void manette(uint32_t entrees, int32_t lx, int32_t ly, int32_t ry);   // ry : stick droit (défile la page d'un mod)
 // Le jeu ne doit recevoir aucune entrée : menu ouvert, ou juste fermé et un bouton de la fermeture encore appuyé
 // (`neutre` : aucun bouton du jeu appuyé à cette lecture, ce qui lève l'attente).
 bool masquer(bool neutre);

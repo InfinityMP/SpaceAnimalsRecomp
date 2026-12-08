@@ -355,7 +355,8 @@ void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, b
     }
     const float total = y, vue = b.y - a.y - 8 * u;
     const int f = index_focus(s);
-    if (f >= 0 && focus_actif) {   // le focus reste visible
+    if (f >= 0 && focus_actif && s.etat.focus != s.etat.focus_vu) {   // le focus devient visible quand il change
+        s.etat.focus_vu = s.etat.focus;
         const Boite& bf = boites[f];
         if (bf.y0 < s.etat.defil) s.etat.defil = bf.y0;
         if (bf.y1 > s.etat.defil + vue) s.etat.defil = bf.y1 - vue;
@@ -904,6 +905,11 @@ bool clic(float x, float y) {
 void molette(int crans) {
     Surface* s = surface_active();
     if (s) s->etat.defil -= crans * 60.0f;
+}
+void defiler(float px) {
+    Surface* s = surface_active();
+    // px pour une fenêtre de 720 lignes, comme le launcher ; g_echelle (dernier dessin) vaut c.s × 720 / 1080
+    if (s) s->etat.defil = std::max(0.0f, s->etat.defil + px * g_echelle * 1.5f);   // le dessin borne par le bas
 }
 
 bool modal() {

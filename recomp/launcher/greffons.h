@@ -76,6 +76,8 @@ void entree();                   // Entrée au clavier du PC : garde le texte sa
 bool raccourci(uint32_t bouton); // SAR_UI_BUTTON_Y / X sur l'accueil ; vrai : pris
 bool presser_notification();     // bouton Vue : la plus récente qui s'ouvre
 void molette(float x, float y, int crans);
+// stick droit : fait défiler de px (positif : vers le bas) la surface ouverte d'un mod ; faux s'il n'y en a pas
+bool defiler(float px);
 bool jouer_retenu();             // une étape REQUIRED pas faite : sa page s'ouvre à la place de la partie
 
 // ---- textures (dessin.cpp en fait des images Direct2D) : les pixels de t quand sa version a changé

@@ -2261,9 +2261,11 @@ void dessiner_surface_g(uic::Surface& s, int si, float x0, float y0, float x1, f
     std::vector<float> hs(s.descs.size());
     float total = 0;
     for (size_t i = 0; i < s.descs.size(); i++) total += hs[i] = hauteur_desc(s, s.descs[i], l) + 4;
-    // la ligne choisie à la manette reste visible ; la molette défile librement
+    // la ligne choisie à la manette devient visible quand elle change ; entre-temps la molette et le stick droit
+    // défilent librement
     const float vis = y1 - y0;
-    if (g.pad_nav && !s.etat.focus.empty()) {
+    if (g.pad_nav && !s.etat.focus.empty() && s.etat.focus != s.etat.focus_vu) {
+        s.etat.focus_vu = s.etat.focus;
         float fy = 0;
         for (size_t i = 0; i < s.descs.size(); fy += hs[i], i++)
             if (s.descs[i].id == s.etat.focus && s.descs[i].focalisable()) {

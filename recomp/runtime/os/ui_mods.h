@@ -49,6 +49,7 @@ void saisie_valider();
 void survol(float x, float y);
 bool clic(float x, float y);
 void molette(int crans);
+void defiler(float px);   // stick droit : défile la surface ouverte de px (positif : vers le bas, fenêtre de 720 lignes)
 
 // ---- au-dessus de tout (menu ouvert ou non)
 // une question ou une fenêtre surgissante tient les entrées

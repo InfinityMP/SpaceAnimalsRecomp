@@ -2187,8 +2187,18 @@ void manette_naviguer() {
     }
     const uint32_t nouv = m & ~g_nav_prec;
     g_nav_prec = m;
-    if (g.capture_pad >= 0 || GetForegroundWindow() != g.hwnd) return;
+    static ULONGLONG t_prec = 0;
     const ULONGLONG t = GetTickCount64();
+    const float dt = std::min(0.05f, (t - t_prec) / 1000.f);
+    t_prec = t;
+    if (g.capture_pad >= 0 || GetForegroundWindow() != g.hwnd) return;
+    // stick droit : fait défiler la page, le tiroir ou la fenêtre ouverte d'un mod, plus vite à fond (jusqu'à
+    // 1400 px/s) ; la sélection ne bouge pas
+    const float ry = e.axes[3];
+    if (std::fabs(ry) > 0.2f && !g.question.active) {
+        const float k = (std::fabs(ry) - 0.2f) / 0.8f;
+        greffons::defiler((ry < 0 ? -1.f : 1.f) * k * k * 1400.f * dt);
+    }
     auto appui = [&](int p) { return (nouv >> p & 1) != 0; };
     // directions : au premier appui, puis répétées (0,4 s, puis toutes les 0,12 s) tant qu'elles sont tenues
     const uint32_t DIRS = 1u << P_HAUT | 1u << P_BAS | 1u << P_GAUCHE | 1u << P_DROITE;

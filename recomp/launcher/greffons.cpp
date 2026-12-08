@@ -932,6 +932,13 @@ void molette(float, float, int crans) {
     if (uic::Surface* s = active()) s->etat.defil = std::max(0.f, s->etat.defil - crans * 48.f);
 }
 
+bool defiler(float px) {
+    uic::Surface* s = active();
+    if (!s) return false;
+    s->etat.defil = std::max(0.f, s->etat.defil + px);   // le dessin borne par le bas
+    return true;
+}
+
 }  // namespace greffons
 }  // namespace lz
 

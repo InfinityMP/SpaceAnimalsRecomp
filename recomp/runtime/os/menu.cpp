@@ -18,7 +18,9 @@
 #include "ui_mods.h"
 
 #include <atomic>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -479,7 +481,7 @@ std::vector<Ev> g_evs;   // évènements de la fenêtre, en attente du fil qui p
 std::atomic<bool> g_ouvert{false};
 std::atomic<bool> g_relache{false};   // menu juste fermé : le jeu ne reçoit rien tant qu'un bouton reste appuyé
 std::atomic<uint32_t> g_pad{0};
-std::atomic<int32_t> g_pad_lx{0}, g_pad_ly{0};
+std::atomic<int32_t> g_pad_lx{0}, g_pad_ly{0}, g_pad_ry{0};
 
 bool g_pret = false;
 int g_vue = V_GRAPHISMES;
@@ -859,6 +861,18 @@ void manette_menu() {
     } else if (dir >= 0 && t >= g_dir_t) {
         g_dir_t = t + milliseconds(dir < 2 ? 90 : 70);
         agir((Act)dir);
+    }
+    // stick droit : fait défiler la page d'un mod (onglet Mods, ou une fenêtre d'un mod par-dessus), plus vite à fond
+    // (jusqu'à 1400 px/s) ; le focus ne bouge pas
+    {
+        static steady_clock::time_point t_prec = t;
+        const float dt = std::min(0.05f, duration<float>(t - t_prec).count());
+        t_prec = t;
+        const float ry = g_pad_ry.load() / 32767.0f;
+        if (std::fabs(ry) > 0.2f && (g_vue == V_MOD || mods::modal())) {
+            const float k = (std::fabs(ry) - 0.2f) / 0.8f;
+            mods::defiler((ry > 0 ? -1.0f : 1.0f) * k * k * 1400.0f * dt);   // vers le haut : y positif (Switch)
+        }
     }
     if ((nouveaux & bit(Settings::P_BACK)) && !(e & bit(Settings::P_START))) mods::presser_notification();
     if (nouveaux & bit(entree_valider())) agir(A_VALIDER);
@@ -1269,8 +1283,9 @@ void caractere(uint32_t cp) {
     g_evs.push_back(e);
 }
 
-void manette(uint32_t entrees, int32_t lx, int32_t ly) {
+void manette(uint32_t entrees, int32_t lx, int32_t ly, int32_t ry) {
     g_pad.store(entrees, std::memory_order_relaxed);
+    g_pad_ry.store(ry, std::memory_order_relaxed);
     g_pad_lx.store(lx, std::memory_order_relaxed);
     g_pad_ly.store(ly, std::memory_order_relaxed);
 }

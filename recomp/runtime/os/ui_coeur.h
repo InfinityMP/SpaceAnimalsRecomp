@@ -146,7 +146,10 @@ struct Etat {
     std::string focus;                      // id de l'élément qui a le focus
     int sous_focus = 0;                     // élément de liste : 0 lui-même, 1 + i l'action i
     float defil = 0;
-    std::string nav;                        // entrée choisie d'une page à barre latérale
+    // focus que le défilement a déjà suivi : la surface ne revient sur le focus que quand il change, si bien que la
+    // molette et le stick droit défilent librement sans que l'image suivante les annule
+    std::string focus_vu;
+    std::string nav;                       // entrée choisie d'une page à barre latérale
     bool dans_nav = false;
     std::map<std::string, Horloge::time_point> toiles_t;   // dernière image de chaque toile (SarUiCanvas.dt)
     // la question du dernier build (MkwUiBuilder.ask) : la première d'un build

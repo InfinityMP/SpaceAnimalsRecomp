@@ -633,7 +633,7 @@ HostPad host_poll_input() {
     // pour le menu en jeu (menu.h) : entrées des manettes par position (un bit par Settings::P_*), sans les réglages du
     // joueur, et stick gauche de la première manette qui le penche
     uint32_t brut = 0;
-    int32_t brut_lx = 0, brut_ly = 0;
+    int32_t brut_lx = 0, brut_ly = 0, brut_ry = 0;
     if (g_sdl) {
         static int tour = 0;
 #ifdef _WIN32
@@ -661,6 +661,7 @@ HostPad host_poll_input() {
             p.ry = mix(p.ry, ax(sdl::RIGHTY, true, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE));
             brut_lx = mix(brut_lx, ax(sdl::LEFTX, false, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE));
             brut_ly = mix(brut_ly, ax(sdl::LEFTY, true, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE));
+            brut_ry = mix(brut_ry, ax(sdl::RIGHTY, true, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE));
         }
     }
     appliquer_vibrations(lire && !menu::ouvert());   // pas de vibrations pendant que le menu en jeu est ouvert
@@ -678,11 +679,12 @@ HostPad host_poll_input() {
         brut = e;
         brut_lx = dead(st.Gamepad.sThumbLX, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
         brut_ly = dead(st.Gamepad.sThumbLY, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+        brut_ry = dead(st.Gamepad.sThumbRY, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE);
     }
 #endif
     // Menu en jeu : il lit la manette lui-même (le clavier lui vient de la fenêtre) ; ouvert, le jeu ne reçoit rien, et
     // rien non plus juste après sa fermeture tant qu'un bouton reste appuyé (celui qui l'a fermé ne passe pas au jeu).
-    menu::manette(brut, brut_lx, brut_ly);
+    menu::manette(brut, brut_lx, brut_ly, brut_ry);
     if (menu::masquer((p.buttons & 0xFFFF) == 0)) {
         const bool branchee = p.xinput;
         p = HostPad{};

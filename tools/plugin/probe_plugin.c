@@ -42,6 +42,23 @@ static void on_frame(SarCpu *c, uint64_t frame, void *user) {
         api->log("frame %llu: game_clock %llu ticks, guest GetSystemTick() = 0x%llx, current_cpu %s", (unsigned long long)frame,
                  (unsigned long long)ticks, (unsigned long long)t, api->current_cpu() == c ? "matches" : "DIFFERS");
         api->notice("probe plugin: loaded and running", 5);
+
+        // registres vectoriels : v31 écrit puis relu, et remis comme avant
+        uint8_t avant[16], v[16], lu[16];
+        for (int i = 0; i < 16; i++) v[i] = (uint8_t)(0xa0 + i);
+        int ok = api->vreg_get(c, 31, avant) && api->vreg_set(c, 31, v) && api->vreg_get(c, 31, lu) &&
+                 !memcmp(v, lu, 16) && api->vreg_set(c, 31, avant);
+        // mémoire invitée : un bloc, libéré, puis repris à la même adresse ; v32 refusé ; le fil n'est dans aucune fibre
+        uint64_t b1 = api->guest_alloc(100);
+        if (b1) memset(sar_guest_ptr(b1), 0x5a, 100);
+        api->guest_free(b1);
+        uint64_t b2 = api->guest_alloc(64);
+        api->log("vreg round trip %s, vreg_get(32) -> %d; guest_alloc 0x%llx, again after free 0x%llx (%s), "
+                 "under 2^39 %s; fiber_to_thread -> %d, other cpu -> %d",
+                 ok ? "ok" : "FAILED", api->vreg_get(c, 32, lu), (unsigned long long)b1, (unsigned long long)b2,
+                 b1 == b2 ? "reused" : "DIFFERENT", b1 && b1 < (1ull << 39) ? "yes" : "NO", api->fiber_to_thread(c),
+                 api->fiber_to_thread((SarCpu *)sar_guest_ptr(b2)));
+        api->guest_free(b2);
     }
 }
 

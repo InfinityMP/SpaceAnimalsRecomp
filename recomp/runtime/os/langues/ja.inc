@@ -176,3 +176,5 @@
 {"ui_panne", "\nMOD のメニューでエラーが発生したため、次回起動時まで停止しています：recomp_run.log を確認してください。"},
 {"ui_sans_options", "\nこの MOD には設定ページがありません。"},
 {"ui_aucun_mod", "有効な MOD はありません。ゲームフォルダーの mods/ に MOD を置き、recomp.ini（mods = ...）または --mod <名前> で有効にしてください。"},
+{"ui_tenir", "長押しで承諾"},
+{"ui_ecarter", "閉じる"},

@@ -176,3 +176,5 @@
 {"ui_panne", "\n模组的菜单出错，已停止运行，直到下次启动：请查看 recomp_run.log。"},
 {"ui_sans_options", "\n此模组没有选项页面。"},
 {"ui_aucun_mod", "未启用任何模组。请将模组放入游戏文件夹的 mods/，并在 recomp.ini（mods = ...）中或用 --mod <名称> 启用。"},
+{"ui_tenir", "长按接受"},
+{"ui_ecarter", "忽略"},

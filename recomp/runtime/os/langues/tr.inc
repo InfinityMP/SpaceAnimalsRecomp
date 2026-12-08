@@ -176,3 +176,5 @@
 {"ui_panne", "\nModun menüsündeki bir hata, menüyü oyunun bir sonraki açılışına kadar durdurdu: bkz. recomp_run.log."},
 {"ui_sans_options", "\nBu modun seçenekler sayfası yok."},
 {"ui_aucun_mod", "Etkin mod yok. Oyun klasöründeki mods/ içine bir mod koyun ve recomp.ini'de (mods = ...) ya da --mod <ad> ile etkinleştirin."},
+{"ui_tenir", "Kabul etmek için basılı tut"},
+{"ui_ecarter", "Yoksay"},

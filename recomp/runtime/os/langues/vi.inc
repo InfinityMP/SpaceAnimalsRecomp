@@ -176,3 +176,5 @@
 {"ui_panne", "\nMột lỗi trong menu của mod đã dừng menu này cho đến lần khởi động sau: xem recomp_run.log."},
 {"ui_sans_options", "\nMod này không có trang tùy chọn."},
 {"ui_aucun_mod", "Chưa bật mod nào. Hãy đặt mod vào thư mục mods/ của game và bật nó trong recomp.ini (mods = ...) hoặc bằng --mod <tên>."},
+{"ui_tenir", "Giữ để chấp nhận"},
+{"ui_ecarter", "Bỏ qua"},

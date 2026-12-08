@@ -296,10 +296,21 @@ int ui_toast(void* ctx, const SarUiToast* t) {
     n.page = t->page ? t->page : "";
     n.activer = t->activate;
     n.user = t->user;
+    if (LU(t, SarUiToast, dismissed)) {   // à répondre pendant la partie
+        if (t->hold_button > SAR_UI_BUTTON_B || t->dismiss_button > SAR_UI_BUTTON_B) {
+            journal(g, "ui: toast '%s' refused: hold_button and dismiss_button are SAR_UI_BUTTON_*", n.id.c_str());
+            return 0;
+        }
+        n.tenir = t->hold_button;
+        n.ecarter = t->dismiss_button;
+        n.tenir_s = t->hold_seconds > 0 ? std::clamp(t->hold_seconds, 0.3f, 5.0f) : 1.0f;
+        n.ecartee = t->dismissed;
+    }
     std::lock_guard<std::mutex> lk(g_mx);
     if (!n.id.empty())
         for (auto& e : g_notifs)
             if (e.g == g && e.id == n.id) {   // même id : remplacée sur place, le décompte repart
+                n.num = e.num;                // (la même carte : un appui tenu continue)
                 e = std::move(n);
                 return 1;
             }
@@ -308,9 +319,11 @@ int ui_toast(void* ctx, const SarUiToast* t) {
     if (du_greffon >= 4)   // une cinquième remplace la plus ancienne
         for (auto it = g_notifs.begin(); it != g_notifs.end(); ++it)
             if (it->g == g) {
+                ecarter_sous_verrou(*it);
                 g_notifs.erase(it);
                 break;
             }
+    n.num = ++g_seq;
     g_notifs.push_back(std::move(n));
     return 1;
 }
@@ -347,6 +360,8 @@ int ui_remove(void* ctx, uint32_t genre, const char* id_) {
     if (tout || genre == SAR_UI_WELCOME) n += (int)g_bienvenues.erase({g, id});
     if (tout || genre == SAR_UI_TOAST) {
         const size_t avant = g_notifs.size();
+        for (const NotifR& e : g_notifs)
+            if (e.g == g && e.id == id) ecarter_sous_verrou(e);
         g_notifs.erase(std::remove_if(g_notifs.begin(), g_notifs.end(), [&](const NotifR& e) { return e.g == g && e.id == id; }),
                        g_notifs.end());
         n += (int)(avant - g_notifs.size());
@@ -1548,6 +1563,51 @@ bool presser(size_t i) {
     }
     if (n.activer) sous_garde(n.g, "toast activate", [&] { n.activer(n.user); });
     return true;
+}
+
+bool presser_num(uint64_t num) {
+    NotifR n;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        auto it = std::find_if(g_notifs.begin(), g_notifs.end(), [num](const NotifR& e) { return e.num == num; });
+        if (it == g_notifs.end()) return false;
+        n = *it;
+        g_notifs.erase(it);
+        if (!n.page.empty()) g_ouvertures.push_back({n.g, n.page});
+    }
+    if (n.activer) sous_garde(n.g, "toast activate", [&] { n.activer(n.user); });
+    return true;
+}
+
+// ---- notifications écartées (dismissed)
+std::vector<NotifR> g_ecartees;   // sous g_mx
+void ecarter_sous_verrou(const NotifR& n) {
+    if (n.ecartee && n.g >= 0 && n.g < kMax && !g_gr[n.g].panne) g_ecartees.push_back(n);
+}
+bool ecarter_num(uint64_t num) {
+    std::lock_guard<std::mutex> lk(g_mx);
+    for (auto it = g_notifs.begin(); it != g_notifs.end(); ++it)
+        if (it->num == num) {
+            ecarter_sous_verrou(*it);
+            g_notifs.erase(it);
+            return true;
+        }
+    return false;
+}
+void ecartees_traiter() {
+    std::vector<NotifR> v;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        v.swap(g_ecartees);
+    }
+    for (const NotifR& n : v) {
+        bool panne;
+        {
+            std::lock_guard<std::mutex> lk(g_mx);
+            panne = g_gr[n.g].panne;
+        }
+        if (!panne) sous_garde(n.g, "toast dismissed", [&] { n.ecartee(n.user); });
+    }
 }
 
 // la question de la file en cours : (greffon, titre…) copiés ; faux s'il n'y en a pas

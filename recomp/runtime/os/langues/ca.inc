@@ -176,3 +176,5 @@
 {"ui_panne", "\nUn error al menú del mod l'ha aturat fins al pròxim inici: consulta recomp_run.log."},
 {"ui_sans_options", "\nAquest mod no té pàgina d'opcions."},
 {"ui_aucun_mod", "No hi ha cap mod activat. Posa un mod a la carpeta mods/ del joc i activa'l a recomp.ini (mods = ...) o amb --mod <nom>."},
+{"ui_tenir", "Mantén premut per acceptar"},
+{"ui_ecarter", "Descarta"},

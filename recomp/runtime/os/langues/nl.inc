@@ -176,3 +176,5 @@
 {"ui_panne", "\nEen fout in het menu van de mod heeft het tot de volgende start gestopt: zie recomp_run.log."},
 {"ui_sans_options", "\nDeze mod heeft geen optiepagina."},
 {"ui_aucun_mod", "Geen mod ingeschakeld. Zet een mod in de map mods/ van het spel en schakel hem in via recomp.ini (mods = ...) of met --mod <naam>."},
+{"ui_tenir", "Ingedrukt houden om te accepteren"},
+{"ui_ecarter", "Negeren"},

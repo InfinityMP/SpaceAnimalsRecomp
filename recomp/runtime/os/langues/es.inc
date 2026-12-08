@@ -176,3 +176,5 @@
 {"ui_panne", "\nUn error en el menú del mod lo ha detenido hasta el próximo inicio: consulta recomp_run.log."},
 {"ui_sans_options", "\nEste mod no tiene página de opciones."},
 {"ui_aucun_mod", "No hay ningún mod activado. Pon un mod en la carpeta mods/ del juego y actívalo en recomp.ini (mods = ...) o con --mod <nombre>."},
+{"ui_tenir", "Mantén pulsado para aceptar"},
+{"ui_ecarter", "Descartar"},

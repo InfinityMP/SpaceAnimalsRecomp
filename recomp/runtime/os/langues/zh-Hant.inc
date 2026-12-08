@@ -176,3 +176,5 @@
 {"ui_panne", "\n模組的選單發生錯誤，已停止執行，直到下次啟動：請查看 recomp_run.log。"},
 {"ui_sans_options", "\n此模組沒有選項頁面。"},
 {"ui_aucun_mod", "未啟用任何模組。請將模組放入遊戲資料夾的 mods/，並在 recomp.ini（mods = ...）中或用 --mod <名稱> 啟用。"},
+{"ui_tenir", "長按以接受"},
+{"ui_ecarter", "忽略"},

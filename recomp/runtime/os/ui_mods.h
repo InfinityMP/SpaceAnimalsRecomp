@@ -65,6 +65,11 @@ void dessiner_dessus(ui::Ctx& c, bool menu_ouvert);
 bool presser_notification();
 bool clic_notification(float x, float y);
 
+// ---- notifications à répondre pendant la partie (SarUiToast.hold_button, dismiss_button) : une fois par image.
+// actif : menu fermé (la manette est au jeu) ; pad : les entrées appuyées (bits Settings::P_*) ; entree : l'entrée de
+// chaque SAR_UI_BUTTON_* (NONE, Y, X, A, B). Rend les entrées que le jeu ne doit pas voir.
+uint32_t tenir_notifications(bool actif, uint32_t pad, const int entree[5]);
+
 // ---- raccourcis des greffons (SAR_UI_HOME_SHORTCUT) : invites de la barre du bas du menu, à gauche de celles du runtime
 struct Raccourci {
     int g = -1;

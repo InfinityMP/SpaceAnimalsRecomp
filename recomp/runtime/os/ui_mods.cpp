@@ -691,13 +691,52 @@ struct ZoneNotif {
     size_t i;
 };
 std::vector<ZoneNotif> g_zones_notifs;
+
+// la notification à répondre pendant la partie qui a les boutons (la plus récente avec hold_button ou dismiss_button,
+// menu fermé) : tenir_notifications la suit à chaque image, le dessin montre ses boutons et l'anneau
+struct Tenue {
+    uint64_t num = 0;               // NotifR.num ; 0 : aucune
+    float part = 0;                 // l'anneau, 0 à 1
+    bool arme_t = false, arme_e = false;   // le bouton a été relâché depuis que la carte est là
+};
+Tenue g_tenue;
+Signe signe_bouton(uint32_t b) {   // SAR_UI_BUTTON_* → le signe des invites
+    return b == SAR_UI_BUTTON_A ? kValider : b == SAR_UI_BUTTON_B ? kRetour : b == SAR_UI_BUTTON_Y ? kNord : kOuest;
+}
+// la ligne des boutons d'une carte à tenir : « (A) Maintenir pour accepter   (B) Ignorer », l'anneau autour du premier
+void dessiner_tenue(Ctx& c, const NotifR& n, float x, float yc) {
+    const float u = c.s, px = 13 * u, hh = px + 10 * u;
+    Ctx cp = c;
+    cp.pad = true;   // (seule la manette répond pendant la partie)
+    auto bouton = [&](uint32_t b, const char* mot, bool anneau) {
+        const Invite in{signe_bouton(b), mot};
+        const float w = signe(cp, px, ImVec2(x, yc - hh * 0.5f), in, true);
+        if (anneau) {
+            const ImVec2 m(x + w * 0.5f, yc);
+            const float r = hh * 0.5f + 3 * u;
+            c.d->AddCircle(m, r, alpha(kVertFonce, 0.6f), 40, 2 * u);
+            if (g_tenue.part > 0) {
+                const float a0 = -1.5707963f;
+                c.d->PathArcTo(m, r, a0, a0 + 6.2831853f * std::min(1.0f, g_tenue.part), 40);
+                c.d->PathStroke(kVert, 0, 3 * u);
+            }
+            x += 4 * u;
+        }
+        x += w + 7 * u;
+        texte_milieu(c, c.f.texte, px, x, yc, kTexte, mot);
+        x += taille_de(c.f.texte, px, mot).x + 18 * u;
+    };
+    if (n.tenir) bouton(n.tenir, T("ui_tenir", "Hold to accept", "Maintenir pour accepter"), true);
+    if (n.ecarter) bouton(n.ecarter, T("ui_ecarter", "Dismiss", "Ignorer"), false);
+}
+
 void dessiner_notifications(Ctx& c) {
     std::vector<NotifR> v;
     {
         std::lock_guard<std::mutex> lk(g_mx);
         const auto t = Horloge::now();
         for (auto it = g_notifs.begin(); it != g_notifs.end();)
-            if (!notification_vivante(*it, t)) it = g_notifs.erase(it);
+            if (!notification_vivante(*it, t)) ecarter_sous_verrou(*it), it = g_notifs.erase(it);
             else ++it;
         v.assign(g_notifs.begin(), g_notifs.end());
     }
@@ -707,13 +746,15 @@ void dessiner_notifications(Ctx& c) {
     for (size_t i = v.size(); i-- > 0;) {   // la plus récente en haut
         const NotifR& n = v[i];
         const float ht = n.texte.empty() ? 0 : paragraphe(c, c.f.texte, 14 * u, ImVec2(0, 0), 0, n.texte.c_str(), l, false) + 4 * u;
-        const float h = 34 * u + ht + 8 * u;
+        const bool tenue = g_tenue.num && g_tenue.num == n.num;   // elle a les boutons : leur ligne sous le texte
+        const float h = 34 * u + ht + 8 * u + (tenue ? 32 * u : 0);
         const ImVec2 a(c.w - m - w, y), b(c.w - m, y + h);
         c.d->AddRectFilled(a, b, rvb(0x030604, 225), 6 * u);
         c.d->AddRectFilled(a, ImVec2(a.x + 4 * u, b.y), n.ton ? couleur_ton(n.ton) : kVert, 2 * u);
         texte_milieu(c, c.f.gras, 16 * u, a.x + 16 * u, a.y + 18 * u, kBlanc, n.titre.c_str());
         if (!n.texte.empty()) paragraphe(c, c.f.texte, 14 * u, ImVec2(a.x + 16 * u, a.y + 32 * u), kTexte, n.texte.c_str(), l);
-        if (!n.page.empty() || n.activer) texte_milieu_droite(c, c.f.texte, 12 * u, b.x - 10 * u, a.y + 18 * u, kGris, "F2");
+        if (tenue) dessiner_tenue(c, n, a.x + 16 * u, b.y - 20 * u);
+        else if (!n.page.empty() || n.activer) texte_milieu_droite(c, c.f.texte, 12 * u, b.x - 10 * u, a.y + 18 * u, kGris, "F2");
         g_zones_notifs.push_back({a, b, i});
         y += h + 8 * u;
         if (y > c.h * 0.6f) break;
@@ -722,6 +763,7 @@ void dessiner_notifications(Ctx& c) {
 
 // ---- demandes des greffons (open, popup) traitées sur le fil qui présente
 void traiter_demandes() {
+    ecartees_traiter();   // les rappels dismissed des notifications parties
     std::vector<std::pair<int, std::string>> ouv, surg;
     std::vector<int> pannes;
     int onglet = -2;   // la place de l'onglet ouvert parmi ceux montrés : -1 s'il n'y est plus
@@ -1045,6 +1087,55 @@ bool clic_notification(float x, float y) {
     for (const ZoneNotif& z : g_zones_notifs)
         if (x >= z.a.x && x < z.b.x && y >= z.a.y && y < z.b.y) return presser(z.i), true;
     return false;
+}
+
+// ---- notifications à répondre pendant la partie (hold_button, dismiss_button : sar_ui.h)
+uint32_t tenir_notifications(bool actif, uint32_t pad, const int entree[5]) {
+    static Horloge::time_point avant{};
+    static uint32_t garder = 0;   // entrées qui ont pressé ou écarté : gardées au jeu jusqu'à leur relâchement
+    const auto t = Horloge::now();
+    const float dt = avant == Horloge::time_point{} ? 0.0f : std::min(0.1f, std::chrono::duration<float>(t - avant).count());
+    avant = t;
+    garder &= pad;
+    uint32_t pris = garder;
+    NotifR n;
+    if (actif) {
+        std::lock_guard<std::mutex> lk(g_mx);
+        for (size_t i = g_notifs.size(); i-- > 0;)   // la plus récente a les boutons
+            if (g_notifs[i].tenir || g_notifs[i].ecarter) {
+                n = g_notifs[i];
+                break;
+            }
+    }
+    if (!n.num) {
+        g_tenue = Tenue();
+        return pris;
+    }
+    if (g_tenue.num != n.num) {   // une autre carte : rien n'est tenu tant que ses boutons n'ont pas été relâchés
+        g_tenue = Tenue();
+        g_tenue.num = n.num;
+    }
+    auto bit_de = [&](uint32_t b) -> uint32_t {
+        return b >= SAR_UI_BUTTON_Y && b <= SAR_UI_BUTTON_B && entree[b] > 0 && entree[b] < 32 ? 1u << entree[b] : 0;
+    };
+    const uint32_t bt = bit_de(n.tenir), be = bit_de(n.ecarter) & ~bt;
+    pris |= bt | be;
+    if (!(pad & bt)) g_tenue.arme_t = true;
+    if (!(pad & be)) g_tenue.arme_e = true;
+    if (be && g_tenue.arme_e && (pad & be)) {   // écartée tout de suite
+        garder |= be;
+        g_tenue = Tenue();
+        ecarter_num(n.num);
+        return pris;
+    }
+    if (bt && g_tenue.arme_t && (pad & bt)) g_tenue.part += dt / n.tenir_s;
+    else g_tenue.part = std::max(0.0f, g_tenue.part - dt / 0.25f);   // relâchée trop tôt : l'anneau se vide vite
+    if (g_tenue.part >= 1) {   // pleine : pressée (page, puis activate)
+        garder |= bt;
+        g_tenue = Tenue();
+        presser_num(n.num);
+    }
+    return pris;
 }
 
 // ---- raccourcis : les éléments SHORTCUT de l'accueil du launcher, dans la barre des invites du menu (sar_ui.h)

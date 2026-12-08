@@ -298,9 +298,11 @@ typedef struct SarUiTab {
 } SarUiTab;
 
 enum { SAR_UI_HOME_DOCK = 1, SAR_UI_HOME_CARD = 2, SAR_UI_HOME_SIDEBAR = 3, SAR_UI_HOME_SHORTCUT = 4 };
-// A controller button a SHORTCUT home item answers to. Not the style of a button (SAR_UI_BUTTON_NORMAL ...), whose
-// enum shares the prefix. On a keyboard: Y is F and X is X, the keys the runtime's own hints name for those buttons.
-enum { SAR_UI_BUTTON_NONE = 0, SAR_UI_BUTTON_Y = 1, SAR_UI_BUTTON_X = 2 };
+// A controller button a SHORTCUT home item (Y or X) or a toast (any) answers to. Not the style of a button
+// (SAR_UI_BUTTON_NORMAL ...), whose enum shares the prefix. Y and X are the top and left face buttons; on a keyboard
+// Y is F and X is X, the keys the runtime's own hints name for those buttons. A and B (added within version 1, later)
+// are the buttons the player set for OK and Back, wherever they are on the controller.
+enum { SAR_UI_BUTTON_NONE = 0, SAR_UI_BUTTON_Y = 1, SAR_UI_BUTTON_X = 2, SAR_UI_BUTTON_A = 3, SAR_UI_BUTTON_B = 4 };
 // Something on the home screen: an icon in the dock, a card, an entry of the side panel ("Replays" with a count), or
 // a shortcut (added within version 1: a runtime from before it refuses that kind, so register a DOCK item instead
 // when home_item returns 0 for it).
@@ -334,7 +336,7 @@ typedef struct SarUiHomeItem {
     // ---- added within version 1
     const char *title_key, *subtitle_key;   // as SarUiPage.title_key, for title and for subtitle
     // ---- added within version 1, later (read when size reaches it; a smaller struct has none)
-    uint32_t button;            // SHORTCUT: SAR_UI_BUTTON_*; another value is refused. The other kinds: not read
+    uint32_t button;            // SHORTCUT: SAR_UI_BUTTON_NONE, _Y or _X; another value is refused. Other kinds: not read
 } SarUiHomeItem;
 
 // A toast. One with the id of a toast still shown replaces it in place (a download's progress, an item that changed);
@@ -345,6 +347,20 @@ typedef struct SarUiHomeItem {
 // out or was removed (SarUiApi.remove) is not pressed any more. In the game the controller and the pointer are the
 // game's while the overlay is closed: a toast is then only shown, and can be pressed once the player opened the
 // overlay while its card is still there (give such a toast the seconds for that).
+// A toast to answer during play (added within version 1, later: read when size reaches dismissed; a runtime from
+// before shows it as above, so keep a way of your own there): hold_button and dismiss_button (SAR_UI_BUTTON_*: A, B,
+// Y or X, by position as the player's OK and Back are set; NONE: none) let the player answer it without opening the
+// overlay. While the overlay is closed, the newest toast that has one of them takes those buttons from the game: the
+// game does not see them (the rest of the controller stays the game's), and the card shows their glyphs with the
+// runtime's words ("Hold to accept", "Dismiss"), a ring filling around the first while it is held. A hold counts only
+// when it starts while the card is there (a button already down when the toast came is not one). Released early,
+// the ring drains back. Full after hold_seconds (0: one second; 0.3 to 5), the toast is pressed as above (page, then
+// activate) and the card goes; the button stays away from the game until it is released. A press of dismiss_button
+// removes the card and calls dismissed. The overlay open, on the start screen, or with only a keyboard: the card is
+// pressed as any toast (its button, a click), and its dismiss_button is not taken.
+// dismissed(user), when set, is called once, guarded, on the host's thread, when the toast goes without being
+// pressed: dismiss_button, its seconds ran out, SarUiApi.remove, or a fifth toast of the plugin replaced it (a toast
+// set again with its id is changed in place, not dismissed; nothing is called for a plugin that faulted).
 typedef struct SarUiToast {
     uint32_t size, tone;        // SAR_UI_TONE_*
     const char *id, *title, *text;
@@ -354,6 +370,12 @@ typedef struct SarUiToast {
     const char *page;           // pressed: as a home item
     void (*activate)(void *user);
     void *user;
+    // ---- added within version 1, later (read when size reaches dismissed; a smaller struct has none)
+    uint32_t hold_button;       // SAR_UI_BUTTON_* held to press it during play; NONE: none
+    float hold_seconds;         // 0: 1 s
+    uint32_t dismiss_button;    // SAR_UI_BUTTON_* that dismisses it during play; NONE: none
+    uint32_t reserved;          // 0
+    void (*dismissed)(void *user);
 } SarUiToast;
 
 // A step of the start screen's welcome: a page of the plugin's the start screen opens by itself, for what must be

@@ -176,3 +176,5 @@
 {"ui_panne", "\nBłąd w menu moda zatrzymał je do następnego uruchomienia: zobacz recomp_run.log."},
 {"ui_sans_options", "\nTen mod nie ma strony opcji."},
 {"ui_aucun_mod", "Żaden mod nie jest włączony. Umieść mod w folderze mods/ gry i włącz go w recomp.ini (mods = ...) lub przez --mod <nazwa>."},
+{"ui_tenir", "Przytrzymaj, aby przyjąć"},
+{"ui_ecarter", "Zignoruj"},

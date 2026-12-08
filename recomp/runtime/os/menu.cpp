@@ -492,6 +492,7 @@ std::vector<Ev> g_evs;   // évènements de la fenêtre, en attente du fil qui p
 std::atomic<bool> g_ouvert{false};
 std::atomic<bool> g_relache{false};   // menu juste fermé : le jeu ne reçoit rien tant qu'un bouton reste appuyé
 std::atomic<uint32_t> g_pad{0};
+std::atomic<uint32_t> g_pris{0};   // entrées (bits Settings::P_*) qu'une notification à tenir prend au jeu
 std::atomic<int32_t> g_pad_lx{0}, g_pad_ly{0}, g_pad_ry{0};
 
 bool g_pret = false;
@@ -1348,6 +1349,7 @@ bool masquer(bool neutre) {
     return false;
 }
 bool ouvert() { return g_ouvert.load(std::memory_order_relaxed); }
+uint32_t entrees_prises() { return g_pris.load(std::memory_order_relaxed); }
 
 bool a_dessiner() {
     if (!g_pret) init();
@@ -1395,6 +1397,10 @@ bool a_dessiner() {
     }
     // la fenêtre surgissante d'un mod, demandée menu fermé : le menu s'ouvre pour elle seule (le jeu n'a plus les entrées)
     const bool dessus = mods::a_dessiner();
+    {   // la notification d'un mod à répondre pendant la partie : ses boutons ne vont plus au jeu (input.cpp)
+        const int entree[5] = {0, Settings::P_NORD, Settings::P_OUEST, entree_valider(), entree_retour()};
+        g_pris.store(mods::tenir_notifications(!g_ouvert, g_pad.load(), entree), std::memory_order_relaxed);
+    }
     if (!g_ouvert && mods::surgissante_seule()) {
         ouvrir();
         g_seule = true;

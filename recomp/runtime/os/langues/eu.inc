@@ -176,3 +176,5 @@
 {"ui_panne", "\nModaren menuko errore batek menua gelditu du hurrengo abiaraztera arte: ikusi recomp_run.log."},
 {"ui_sans_options", "\nMod honek ez du aukeren orririk."},
 {"ui_aucun_mod", "Ez dago modik gaituta. Jarri mod bat jokoaren karpetako mods/ karpetan eta gaitu recomp.ini fitxategian (mods = ...) edo --mod <izena> erabiliz."},
+{"ui_tenir", "Eutsi sakatuta onartzeko"},
+{"ui_ecarter", "Baztertu"},

@@ -176,3 +176,5 @@
 {"ui_panne", "\nUn erro no menú do mod detívoo ata o próximo inicio: consulta recomp_run.log."},
 {"ui_sans_options", "\nEste mod non ten páxina de opcións."},
 {"ui_aucun_mod", "Non hai ningún mod activado. Pon un mod no cartafol mods/ do xogo e actívao en recomp.ini (mods = ...) ou con --mod <nome>."},
+{"ui_tenir", "Mantén premido para aceptar"},
+{"ui_ecarter", "Descartar"},

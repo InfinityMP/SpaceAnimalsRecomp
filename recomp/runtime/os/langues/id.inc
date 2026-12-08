@@ -176,3 +176,5 @@
 {"ui_panne", "\nSebuah error di menu mod menghentikan menu itu sampai game dijalankan berikutnya: lihat recomp_run.log."},
 {"ui_sans_options", "\nMod ini tidak punya halaman opsi."},
 {"ui_aucun_mod", "Tidak ada mod yang aktif. Taruh mod di folder mods/ milik game, lalu aktifkan di recomp.ini (mods = ...) atau dengan --mod <nama>."},
+{"ui_tenir", "Tahan untuk menerima"},
+{"ui_ecarter", "Abaikan"},

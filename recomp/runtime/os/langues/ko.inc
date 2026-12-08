@@ -176,3 +176,5 @@
 {"ui_panne", "\n모드 메뉴에서 오류가 발생해 다음 실행 때까지 중지되었습니다: recomp_run.log를 확인하세요."},
 {"ui_sans_options", "\n이 모드에는 옵션 페이지가 없습니다."},
 {"ui_aucun_mod", "활성화된 모드가 없습니다. 게임 폴더의 mods/에 모드를 넣고 recomp.ini(mods = ...) 또는 --mod <이름>으로 활성화하세요."},
+{"ui_tenir", "길게 눌러 수락"},
+{"ui_ecarter", "무시"},

@@ -160,6 +160,8 @@ static void welcome_page(const SarUiBuilder *b, void *user) {
     }
 }
 static void home_activated(void *user) { LOG("home item %s activated", (const char *)user); }
+static void hold_accepted(void *user) { (void)user; LOG("hold toast accepted"); }
+static void hold_dismissed(void *user) { (void)user; LOG("hold toast dismissed"); }
 static void drawer(const SarUiBuilder *b, void *user) {
     (void)user;
     b->text(b, SAR_UI_TONE_INFO, "A drawer page, opened by the Y shortcut.");
@@ -216,6 +218,13 @@ static int setup(void) {
     LOG("document: %d", ui->document_set(ui->ctx, "readme", doc, sizeof doc - 1));
     SarUiToast to = {.size = sizeof to, .tone = SAR_UI_TONE_INFO, .id = "start", .title = "Probe loaded", .text = "Open the menu (F1) for its tab.", .seconds = 10};
     LOG("toast: %d", ui->toast(ui->ctx, &to));
+    if (getenv("PROBE_UI_HOLD")) {   // une invitation à répondre pendant la partie : A tenu accepte, B l'écarte
+        const char *s = getenv("PROBE_UI_HOLD");
+        SarUiToast h = {.size = sizeof h, .tone = SAR_UI_TONE_INFO, .id = "invite", .title = "FoxMcCloud invites you",
+                        .text = "Lobby 1, Corneria", .seconds = (float)(atoi(s) > 0 ? atoi(s) : 60), .activate = hold_accepted,
+                        .hold_button = SAR_UI_BUTTON_A, .dismiss_button = SAR_UI_BUTTON_B, .dismissed = hold_dismissed};
+        LOG("hold toast: %d", ui->toast(ui->ctx, &h));
+    }
     static const char *const ans[] = {"Yes", "No"};
     SarUiAsk q = {.size = sizeof q, .style = SAR_UI_BUTTON_PRIMARY, .id = "hello", .title = "Probe question", .text = "Asked with SarUiApi.ask at start, SAR_UI_ASK_SHOW_NOW: shown without opening the menu.", .answers = ans, .n_answers = 2, .answer = answered, .flags = SAR_UI_ASK_SHOW_NOW};
     LOG("ask: %d", ui->ask(ui->ctx, &q));

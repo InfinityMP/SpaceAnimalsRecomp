@@ -65,6 +65,12 @@ std::vector<std::string> g_mods_ids;          // onglet Mods : mod de chaque lig
 struct Boite {
     float y0, y1;
     int desc;
+    float x0 = 0, x1 = 0;   // dans la largeur du contenu (0 à l) : toute, ou sa colonne
+    bool centre = false;    // sa colonne est SAR_UI_ALIGN_CENTER
+};
+struct BoiteColonne {       // une colonne : sa boîte entière (son fond), marge comprise
+    float x0, x1, y0, y1;
+    int desc;               // son D_COLONNE
 };
 struct Zone {
     ImVec2 a, b;
@@ -189,6 +195,8 @@ float hauteur(Ctx& c, const Surface& s, const Desc& d, float l) {
     }
     case D_ELEMENT: return (d.sous.empty() ? 44 : 58) * u;
     case D_BOUTON: return 48 * u;
+    case D_COLONNE:
+    case D_FIN_COLONNES: return 0;
     case D_DOCUMENT: {
         float h = 0;
         for (const Bloc& b : blocs_de(doc_de(s, d.id)))
@@ -198,6 +206,77 @@ float hauteur(Ctx& c, const Surface& s, const Desc& d, float l) {
     }
     default: return 40 * u;   // les lignes
     }
+}
+
+bool a_colonnes(const Surface& s) {
+    for (const Desc& d : s.descs)
+        if (d.g == D_COLONNE) return true;
+    return false;
+}
+
+// mise en page dans la largeur l : une boîte par descripteur (boites[i] est celle de s.descs[i]) et une par colonne ;
+// rend la hauteur totale. Des colonnes (SarUiBuilder.column jusqu'à columns_end ou la fin) côte à côte à partir de
+// 900 unités de large, leur largeur selon leur poids ; plus étroit, l'une sous l'autre, chacune de toute la largeur.
+// La marge (inset) entoure les descripteurs de la colonne ; la boîte de la colonne, marge comprise, est aussi haute
+// que la plus haute du groupe : son fond la couvre.
+float mise_en_page(Ctx& c, const Surface& s, float l, std::vector<Boite>& boites, std::vector<BoiteColonne>& cols) {
+    const float k = unite_k(c), ecart = 24 * k;
+    const bool cote = l >= 900 * k;
+    const int n = (int)s.descs.size();
+    boites.assign(n, Boite{0, 0, 0});
+    for (int i = 0; i < n; i++) boites[i].desc = i;
+    cols.clear();
+    float y = 0;
+    int i = 0;
+    while (i < n) {
+        const Desc& d = s.descs[i];
+        if (d.g != D_COLONNE) {   // hors colonnes : toute la largeur
+            const float h = hauteur(c, s, d, l);
+            boites[i].y0 = y, boites[i].y1 = y + h, boites[i].x0 = 0, boites[i].x1 = l;
+            y += h, i++;
+            continue;
+        }
+        // un groupe : les colonnes jusqu'à columns_end (ou la fin)
+        std::vector<int> debut;   // le D_COLONNE de chaque colonne
+        int j = i;
+        for (; j < n && s.descs[j].g != D_FIN_COLONNES; j++)
+            if (s.descs[j].g == D_COLONNE) debut.push_back(j);
+        const int fin = j;   // columns_end, ou n
+        float poids = 0;
+        for (int dc : debut) poids += s.descs[dc].part;
+        const float dispo = cote ? l - ecart * (debut.size() - 1) : l;
+        float x = 0, haut = 0;
+        const size_t premiere = cols.size();
+        for (size_t q = 0; q < debut.size(); q++) {
+            const Desc& col = s.descs[debut[q]];
+            const int a = debut[q] + 1, b = q + 1 < debut.size() ? debut[q + 1] : fin;
+            const float w = cote ? dispo * col.part / std::max(poids, 0.001f) : l;
+            const float m = std::min(col.hauteur * k, w * 0.25f), li = std::max(w - 2 * m, 40 * k);
+            const float y0 = cote ? y : y + haut;
+            float yy = y0 + m;
+            boites[debut[q]].y0 = boites[debut[q]].y1 = y0, boites[debut[q]].x0 = x, boites[debut[q]].x1 = x + w;
+            for (int e = a; e < b; e++) {
+                const float h = hauteur(c, s, s.descs[e], li);
+                boites[e].y0 = yy, boites[e].y1 = yy + h, boites[e].x0 = x + m, boites[e].x1 = x + m + li;
+                boites[e].centre = col.style == SAR_UI_ALIGN_CENTER;
+                yy += h;
+            }
+            const float hc = yy + m - y0;
+            cols.push_back({x, x + w, y0, y0 + hc, debut[q]});
+            if (cote) {
+                haut = std::max(haut, hc);
+                x += w + ecart;
+            } else {
+                haut += hc + (q + 1 < debut.size() ? ecart * 0.5f : 0);
+            }
+        }
+        if (cote)   // côte à côte : toutes aussi hautes que la plus haute
+            for (size_t q = premiere; q < cols.size(); q++) cols[q].y1 = cols[q].y0 + haut;
+        y += haut;
+        if (fin < n) boites[fin].y0 = boites[fin].y1 = y, boites[fin].x1 = l;
+        i = fin + 1;
+    }
+    return y;
 }
 
 ImU32 couleur_ton(uint32_t ton) {
@@ -355,15 +434,10 @@ void dessiner_toile(Ctx& c, Surface& s, const Desc& d, ImVec2 a, ImVec2 b) {
 // dessine les descripteurs de s dans [a, b] ; aide : la description de l'élément qui a le focus
 void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, bool focus_actif) {
     g_echelle = unite_k(c);
-    const float u = c.s, bord = 22 * u, l = b.x - a.x - 2 * bord, px = 18 * u;
+    const float u = c.s, bord = 22 * u, lc = b.x - a.x - 2 * bord, px = 18 * u;
     std::vector<Boite> boites;
-    float y = 0;
-    for (int i = 0; i < (int)s.descs.size(); i++) {
-        const float h = hauteur(c, s, s.descs[i], l);
-        boites.push_back({y, y + h, i});
-        y += h;
-    }
-    const float total = y, vue = b.y - a.y - 8 * u;
+    std::vector<BoiteColonne> cols;
+    const float total = mise_en_page(c, s, lc, boites, cols), vue = b.y - a.y - 8 * u;
     const int f = index_focus(s);
     if (f >= 0 && focus_actif && s.etat.focus != s.etat.focus_vu) {   // le focus devient visible quand il change
         s.etat.focus_vu = s.etat.focus;
@@ -375,40 +449,63 @@ void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, b
     const float y0 = a.y + 4 * u - s.etat.defil;
     c.d->PushClipRect(a, b, true);
     const float trait = std::max(1.0f, u);
+    for (const BoiteColonne& bc : cols) {   // le fond de chaque colonne, sous ses descripteurs
+        const ImVec2 p0(a.x + bord + bc.x0, y0 + bc.y0), p1(a.x + bord + bc.x1, y0 + bc.y1);
+        if (p1.y >= a.y && p0.y <= b.y) dessiner_toile(c, s, s.descs[bc.desc], p0, p1);
+    }
     for (const Boite& bx : boites) {
         const float ya = y0 + bx.y0, yb = y0 + bx.y1, ym = (ya + yb) * 0.5f;
         if (yb < a.y || ya > b.y) continue;
         Desc& d = s.descs[bx.desc];
+        if (d.g == D_COLONNE || d.g == D_FIN_COLONNES) continue;
         const bool foc = focus_actif && bx.desc == f;
         if (foc && aide) *aide = d.aide;
         const ImU32 texte_col = d.inerte ? kEteint : foc ? kBlanc : kTexte;
-        const float xl = a.x + bord, xr = b.x - bord;
-        if (d.focalisable()) g_zones.push_back({ImVec2(a.x, std::max(ya, a.y)), ImVec2(b.x, std::min(yb, b.y)), &s, bx.desc});
+        const float xl = a.x + bord + bx.x0, xr = a.x + bord + bx.x1, l = xr - xl;
+        // la ligne entière hors colonnes ; dans une colonne, sa largeur
+        const bool pleine = bx.x0 <= 0 && bx.x1 >= lc;
+        const float za = pleine ? a.x : xl - 8 * u, zb = pleine ? b.x : xr + 8 * u;
+        if (d.focalisable()) g_zones.push_back({ImVec2(za, std::max(ya, a.y)), ImVec2(zb, std::min(yb, b.y)), &s, bx.desc});
         if (foc && d.g != D_BOUTON && d.g != D_CARTE) {
-            c.d->AddRectFilled(ImVec2(a.x + trait, ya), ImVec2(b.x - trait, yb), kFondLigne);
-            c.d->AddRectFilled(ImVec2(a.x + trait, ya), ImVec2(a.x + trait + 3 * u, yb), kVert);
+            c.d->AddRectFilled(ImVec2(za + trait, ya), ImVec2(zb - trait, yb), kFondLigne);
+            c.d->AddRectFilled(ImVec2(za + trait, ya), ImVec2(za + trait + 3 * u, yb), kVert);
         }
+        // SAR_UI_ALIGN_CENTER : le décalage qui centre une largeur w dans la colonne
+        auto centrer = [&](float w) { return bx.centre ? std::max(0.0f, (l - w) * 0.5f) : 0.0f; };
+        // un texte d'une ligne centré ; plus long, il revient à la ligne depuis la gauche
+        auto une_ligne = [&](ImFont* f_, float t, const std::string& s_) {
+            const float w = taille_de(f_, t, s_.c_str()).x;
+            return w <= l ? centrer(w) : 0.0f;
+        };
         switch (d.g) {
         case D_SECTION:
             texte_milieu(c, c.f.gras, 14 * u, xl, ya + 20 * u, kVert, d.label.c_str());
             c.d->AddLine(ImVec2(xl, ya + 31 * u), ImVec2(xr, ya + 31 * u), kTrait, trait);
             break;
-        case D_TITRE: paragraphe(c, c.f.titre, 22 * u, ImVec2(xl, ya + 6 * u), kBlanc, d.label.c_str(), l); break;
-        case D_TEXTE: paragraphe(c, c.f.texte, 16 * u, ImVec2(xl, ya + 4 * u), couleur_ton(d.ton), d.label.c_str(), l); break;
+        case D_TITRE: {
+            const float dx = une_ligne(c.f.titre, 22 * u, d.label);
+            paragraphe(c, c.f.titre, 22 * u, ImVec2(xl + dx, ya + 6 * u), kBlanc, d.label.c_str(), l - dx);
+            break;
+        }
+        case D_TEXTE: {
+            const float dx = une_ligne(c.f.texte, 16 * u, d.label);
+            paragraphe(c, c.f.texte, 16 * u, ImVec2(xl + dx, ya + 4 * u), couleur_ton(d.ton), d.label.c_str(), l - dx);
+            break;
+        }
         case D_OCCUPE:
             roue(c, ImVec2(xl + 9 * u, ym), 8 * u);
             texte_milieu(c, c.f.texte, 16 * u, xl + 26 * u, ym, kTexte, d.label.c_str());
             break;
         case D_LISTE_VIDE: texte_milieu(c, c.f.texte, 16 * u, xl, ym, kGris, d.label.c_str()); break;
         case D_IMAGE: {
-            const float w = d.part > 0 ? std::min(l, d.part * unite_k(c)) : l;
+            const float w = d.part > 0 ? std::min(l, d.part * unite_k(c)) : l, dx = centrer(w);
             if (const uint64_t id = texture_de(s.g, d.texture) ? textures::id(d.texture) : 0)
-                c.d->AddImage(ImTextureRef((ImTextureID)id), ImVec2(xl, ya), ImVec2(xl + w, yb));
+                c.d->AddImage(ImTextureRef((ImTextureID)id), ImVec2(xl + dx, ya), ImVec2(xl + dx + w, yb));
             break;
         }
         case D_TOILE: {
-            const float w = d.part > 0 ? std::min(l, d.part * unite_k(c)) : l;
-            dessiner_toile(c, s, d, ImVec2(xl, ya), ImVec2(xl + w, yb));
+            const float w = d.part > 0 ? std::min(l, d.part * unite_k(c)) : l, dx = centrer(w);
+            dessiner_toile(c, s, d, ImVec2(xl + dx, ya), ImVec2(xl + dx + w, yb));
             break;
         }
         case D_ESPACE: break;
@@ -441,8 +538,8 @@ void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, b
             break;
         }
         case D_BOUTON: {
-            const float bw = std::min(l, taille_de(c.f.gras, px, d.label.c_str()).x + 48 * u);
-            const ImVec2 p0(xl, ya + 6 * u), p1(xl + bw, yb - 6 * u);
+            const float bw = std::min(l, taille_de(c.f.gras, px, d.label.c_str()).x + 48 * u), dx = centrer(bw);
+            const ImVec2 p0(xl + dx, ya + 6 * u), p1(xl + dx + bw, yb - 6 * u);
             const ImU32 fond = d.style == SAR_UI_BUTTON_PRIMARY ? kVertFonce : d.style == SAR_UI_BUTTON_DANGER ? rvb(0x7A1F1F) : rvb(0x0C1F14);
             c.d->AddRectFilled(p0, p1, d.inerte ? alpha(fond, 0.4f) : fond, 5 * u);
             c.d->AddRect(p0, p1, foc ? kVert : kTrait, 5 * u, 0, foc ? 2 * trait : trait);
@@ -1044,9 +1141,12 @@ void dessiner_dessus(Ctx& c, bool menu_ouvert) {
         rafraichir(s);
         const float u = c.s;
         const bool tiroir = s.present == SAR_UI_PRESENT_DRAWER;
-        const float w = tiroir ? std::min(c.w * 0.45f, 507 * u) : std::min(c.w - 40 * u, 480 * u);
-        float hc = 0;
-        for (const Desc& d : s.descs) hc += hauteur(c, s, d, w - 44 * u);
+        // une fenêtre dont la page a des colonnes : 1280 unités de large, autant que l'image le permet (sar_ui.h)
+        const float w = tiroir ? std::min(c.w * 0.45f, 507 * u)
+                               : std::min(c.w - 40 * u, a_colonnes(s) ? 1280 * unite_k(c) : 480 * u);
+        std::vector<Boite> bt;
+        std::vector<BoiteColonne> bc;
+        const float hc = mise_en_page(c, s, w - 44 * u, bt, bc);
         const float hmax = tiroir ? c.h : c.h * 0.85f, hh = 56 * u, hi = 44 * u, haide = 0;
         const float h = tiroir ? c.h : std::min(hmax, hh + hc + 16 * u + hi + haide);
         const ImVec2 a(tiroir ? c.w - w : (c.w - w) * 0.5f, tiroir ? 0 : (c.h - h) * 0.5f), b(a.x + w, a.y + h);

@@ -1170,9 +1170,31 @@ const char* b_trf(const SarUiBuilder* b, const char* cle, const char* repli, con
     c->textes.push_back(couper(remplacer(texte_de(c->g, cle, repli), noms, valeurs, n).c_str(), 1023));
     return c->textes.back().c_str();
 }
-// colonnes : les descripteurs suivent les uns sous les autres (la colonne du menu est étroite : comme sous 900 unités)
-void b_column(const SarUiBuilder*, const SarUiColumn*) {}
-void b_columns_end(const SarUiBuilder*) {}
+// colonnes : l'hôte les met côte à côte (à partir de 900 unités de large) ou l'une sous l'autre ; le fond compte parmi
+// les 8 toiles d'un build
+void b_column(const SarUiBuilder* b, const SarUiColumn* col) {
+    if (!col || !LU(col, SarUiColumn, weight)) return;
+    Cons* c = cons(b);
+    SarUiDrawFn fond = LU(col, SarUiColumn, background) ? col->background : nullptr;
+    if (fond) {
+        if (c->toiles >= 8) {
+            if (c->toiles++ == 8) journal(c->g, "ui: a build gave over 8 canvases: the rest is left empty");
+            fond = nullptr;
+        } else {
+            c->toiles++;
+        }
+    }
+    const std::string id = "#colonne" + std::to_string(c->out->size());   // la toile du fond : son horloge (dt)
+    if (Desc* d = ajouter(b, D_COLONNE, id.c_str())) {
+        d->part = col->weight > 0 && col->weight == col->weight ? std::min(col->weight, 100.0f) : 1.0f;
+        d->style = LU(col, SarUiColumn, align) && col->align == SAR_UI_ALIGN_CENTER ? SAR_UI_ALIGN_CENTER : SAR_UI_ALIGN_START;
+        d->hauteur = LU(col, SarUiColumn, inset) && col->inset == col->inset ? std::clamp(col->inset, 0.0f, 120.0f) : 0.0f;
+        d->dessin = fond;
+        d->dessin_user = LU(col, SarUiColumn, user) ? col->user : nullptr;
+        d->drapeaux = LU(col, SarUiColumn, flags) ? col->flags : 0;
+    }
+}
+void b_columns_end(const SarUiBuilder* b) { ajouter(b, D_FIN_COLONNES); }
 
 // un build du greffon g : fn(b, user) → descripteurs (sans g_mx : le greffon peut inscrire pendant son build)
 void construire(int g, SarUiBuildFn fn, void* user, Etat& e, std::vector<Desc>& out) {

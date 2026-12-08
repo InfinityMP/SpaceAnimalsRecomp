@@ -114,6 +114,9 @@ struct Greffe {
 
 enum Genre {
     D_SECTION, D_TITRE, D_TEXTE, D_OCCUPE, D_ESPACE, D_IMAGE, D_TOILE, D_PROGRES, D_DOCUMENT, D_LISTE_VIDE,
+    // SarUiBuilder.column (part : poids, style : SAR_UI_ALIGN_*, hauteur : marge en unités, dessin : le fond,
+    // drapeaux : SAR_UI_COLUMN_*) et columns_end : sans hauteur, ils découpent la page en colonnes
+    D_COLONNE, D_FIN_COLONNES,
     // ceux qui prennent le focus
     D_BASCULE, D_CHOIX, D_PLAGE, D_SAISIE, D_ACTION, D_BOUTON, D_CARTE, D_ELEMENT,
 };

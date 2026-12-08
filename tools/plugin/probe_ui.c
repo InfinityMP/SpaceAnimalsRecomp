@@ -134,6 +134,40 @@ static void popup(const SarUiBuilder *b, void *user) {
     if (b->button(b, "close", "Close", SAR_UI_BUTTON_PRIMARY)) ui->popup(ui->ctx, NULL);
 }
 
+// le fond d'une colonne : l'image étirée sur toute la boîte, puis une carte sombre en retrait de 22 unités
+static void draw_column_bg(const SarUiCanvas *c, void *user) {
+    (void)user;
+    const float W = c->width, H = c->height, m = 22 * (c->scale > 0 ? c->scale : 1);
+    SarDrawVert v[8] = {{0, 0, 0, 0, 0xFFFFFFFFu}, {W, 0, 1, 0, 0xFFFFFFFFu}, {W, H, 1, 1, 0xFFFFFFFFu}, {0, H, 0, 1, 0xFFFFFFFFu},
+                        {m, m, 0.5f, 0.5f, 0xEB282423u}, {W - m, m, 0.5f, 0.5f, 0xEB282423u}, {W - m, H - m, 0.5f, 0.5f, 0xEB282423u}, {m, H - m, 0.5f, 0.5f, 0xEB282423u}};
+    static const uint16_t idx[] = {0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+    SarDrawCmd cmd[2] = {{{0, 0, W, H}, g_tex_grad, 0, 0, 6}, {{0, 0, W, H}, g_tex_white, 0, 6, 6}};
+    SarDrawList l = {v, idx, cmd, 8, 12, 2};
+    c->triangles(c, &l, 1);
+}
+// deux colonnes (comme l'invitation de MKWMP) : la carte à gauche sur son fond, le message à droite
+static void columns_page(const SarUiBuilder *b, void *user) {
+    (void)user;
+    b->column(b, &(SarUiColumn){.size = sizeof(SarUiColumn), .weight = 1.1f, .align = SAR_UI_ALIGN_CENTER, .inset = 40,
+                                .background = draw_column_bg, .flags = SAR_UI_COLUMN_DARK});
+    b->spacer(b, 28);
+    b->image(b, g_tex_grad, 112, 112);
+    b->spacer(b, 14);
+    b->text(b, SAR_UI_TONE_NORMAL, "You're invited");
+    b->heading(b, "Probe");
+    b->spacer(b, 22);
+    if (b->button(b, "join", "Join", SAR_UI_BUTTON_PRIMARY)) LOG("columns: join");
+    b->spacer(b, 28);
+    b->column(b, &(SarUiColumn){.size = sizeof(SarUiColumn), .weight = 1, .align = SAR_UI_ALIGN_START});
+    b->section(b, "Probe on Discord");
+    b->text(b, SAR_UI_TONE_NORMAL, "Two columns side by side in a wide popup, the left one on its own background.");
+    b->spacer(b, 16);
+    if (b->button(b, "later", "Not now", SAR_UI_BUTTON_NORMAL)) ui->popup(ui->ctx, NULL);
+    b->spacer(b, 8);
+    b->text(b, SAR_UI_TONE_DIM, "example.com/probe");
+    b->columns_end(b);
+}
+
 static void answered(void *user, const char *id, int32_t a) {
     (void)user;
     LOG("ask '%s' answered %d", id, a);
@@ -215,9 +249,12 @@ static int setup(void) {
         LOG("open_entry refused as it should: %d %d", ui->open_entry(ui->ctx, "main", "nope"), ui->open_entry(ui->ctx, "popup", "general"));
         LOG("open_entry: %d", ui->open_entry(ui->ctx, "main", getenv("PROBE_UI_ENTRY")));
     }
-    if (getenv("PROBE_UI_POPUP")) LOG("popup %s: %d", getenv("PROBE_UI_POPUP"), ui->popup(ui->ctx, getenv("PROBE_UI_POPUP")));
     SarUiPage pp = {.size = sizeof pp, .layout = SAR_UI_LAYOUT_CONTENT, .id = "popup", .title = "Probe popup", .build = popup, .present = SAR_UI_PRESENT_POPUP, .subtitle = "subtitle"};
     LOG("page popup: %d", ui->page(ui->ctx, &pp));
+    SarUiPage cp = {.size = sizeof cp, .layout = SAR_UI_LAYOUT_CONTENT, .id = "columns", .title = "Probe columns", .build = columns_page, .present = SAR_UI_PRESENT_POPUP};
+    LOG("page columns: %d", ui->page(ui->ctx, &cp));
+    // PROBE_UI_POPUP=<page> : cette page en fenêtre surgissante dès le départ (sans la question du départ, qui la cacherait)
+    if (getenv("PROBE_UI_POPUP")) LOG("popup %s: %d", getenv("PROBE_UI_POPUP"), ui->popup(ui->ctx, getenv("PROBE_UI_POPUP")));
     SarUiTab t = {.size = sizeof t, .where = SAR_UI_TAB_OVERLAY, .id = "probe", .title = "Probe", .badge = 1, .page = "main", .title_key = "probe.title"};
     LOG("tab: %d", ui->tab(ui->ctx, &t));
     static const char doc[] = "# Probe\nA **document** set with document_set.\n\n- a bullet\n- [a link](https://example.com)\n\nThe end.";
@@ -233,7 +270,7 @@ static int setup(void) {
     }
     static const char *const ans[] = {"Yes", "No"};
     SarUiAsk q = {.size = sizeof q, .style = SAR_UI_BUTTON_PRIMARY, .id = "hello", .title = "Probe question", .text = "Asked with SarUiApi.ask at start, SAR_UI_ASK_SHOW_NOW: shown without opening the menu.", .answers = ans, .n_answers = 2, .answer = answered, .flags = SAR_UI_ASK_SHOW_NOW};
-    LOG("ask: %d", ui->ask(ui->ctx, &q));
+    if (!getenv("PROBE_UI_POPUP")) LOG("ask: %d", ui->ask(ui->ctx, &q));
     ui->on_close(ui->ctx, on_close, NULL);
     char v[8];
     if (ui->setting_get(ui->ctx, "on", v, sizeof v)) g_on = v[0] == '1';

@@ -65,7 +65,6 @@ constexpr const wchar_t* DEPOT = L"SerenityG4K/SpaceAnimalsRecomp";   // release
 
 // Greffon : la page d'un mod (greffons.h)
 enum class Page { Aucune, Reglages, Controles, Construction, Graphismes, Mods, Greffon };
-enum class Langue { Fr, En };
 
 // zones cliquables, déclarées par le dessin à chaque image
 // Touches du clavier : une par action de la manette (page Contrôles). Même ordre que Settings::keys du jeu
@@ -93,7 +92,7 @@ constexpr int NB_BOUTONS_SOURIS = 7;
 
 enum Zone : int {
     Z_AUCUNE = 0, Z_PRINCIPAL, Z_MENU_REGLAGES, Z_MENU_CONTROLES, Z_MENU_CONSTRUCTION, Z_MENU_QUITTER, Z_COPIE,
-    Z_FR, Z_EN, Z_REDUIRE, Z_FERMER, Z_PARCOURIR, Z_FERMER_PAGE,
+    Z_LANGUE, Z_REDUIRE, Z_FERMER, Z_PARCOURIR, Z_FERMER_PAGE,
     Z_RES_G, Z_RES_D, Z_HZ_G, Z_HZ_D, Z_NATIF_G, Z_NATIF_D, Z_AFF_G, Z_AFF_D, Z_VOL_G, Z_VOL_D, Z_FOND_G, Z_FOND_D,
     Z_FILS_G, Z_FILS_D, Z_RECONSTRUIRE, Z_ANNULER, Z_JOURNAL, Z_LANGUE_G, Z_LANGUE_D,
     Z_AFF_PLEIN, Z_AFF_FEN, Z_MAJ, Z_MAJ_AUTO_G, Z_MAJ_AUTO_D, Z_VIB_G, Z_VIB_D, Z_MENU_RAPPORT, Z_DESINSTALLER, Z_MAJ_JEU,
@@ -114,6 +113,7 @@ enum Zone : int {
     Z_TOUCHE0, Z_TOUCHE_FIN = Z_TOUCHE0 + NB_TOUCHES - 1,     // page Contrôles : une case par touche
     Z_ONGLET_SOURIS, Z_SOURIS_G, Z_SOURIS_D, Z_SOURIS_VIT_G, Z_SOURIS_VIT_D,   // onglet Souris : mode souris, vitesse
     Z_SOURIS_B0, Z_SOURIS_B_FIN = Z_SOURIS_B0 + 2 * NB_BOUTONS_SOURIS - 1,  // ‹ › du bouton de chaque bouton de la souris
+    Z_LANGUE0, Z_LANGUE_FIN = Z_LANGUE0 + 31,                 // choix de la langue du launcher : une langue (LANGUES_UI)
     Z_MENU_MODS, Z_MOD_INSTALLER, Z_MOD_DOSSIER,              // page Mods (2026-12-07) : installer un zip, ouvrir mods/
     Z_MOD0, Z_MOD_FIN = Z_MOD0 + 15,                          // page Mods : activer / désactiver le mod de la ligne
     Z_MODRET0, Z_MODRET_FIN = Z_MODRET0 + 15,                 // page Mods : retirer le mod de la ligne
@@ -229,7 +229,8 @@ struct App {
     HWND hwnd = nullptr;
     HINSTANCE inst = nullptr;
     float dpi = 96.f;
-    Langue langue = Langue::Fr;
+    std::string langue = "en";     // langue du launcher : un code de LANGUES_UI (« fr », « pt-BR »…)
+    bool choix_langue = false;     // la fenêtre du choix de la langue est ouverte
     Page page = Page::Aucune;
     int capture = -1;   // page Contrôles : action dont on attend la nouvelle touche ; -1 : aucune
     unsigned capture_mod = 0;   // touche modificatrice appuyée pendant l'attente (donnée seule si relâchée seule)
@@ -282,6 +283,13 @@ const wchar_t* T(const char* cle);
 extern const char* const LANGUES_JEU[];
 extern const int NB_LANGUES_JEU;
 std::wstring nom_langue_jeu(const std::string& code);
+// langues du launcher (mêmes codes et même ordre que mkw-recomp, i18n/ui) et leur nom dans leur propre langue ; la langue
+// du système la plus proche (« pt-BR », « zh-Hant »…), « en » quand le launcher ne l'a pas
+extern const char* const LANGUES_UI[];
+extern const int NB_LANGUES_UI;
+std::wstring nom_langue_ui(const std::string& code);
+bool langue_ui_connue(const std::string& code);
+std::string langue_ui_systeme();
 
 // vidéo de fond (video.cpp)
 void video_demarrer(const std::wstring& dossier);

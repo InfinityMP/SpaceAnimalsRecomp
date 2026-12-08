@@ -66,6 +66,7 @@ HWND g_hwnd = nullptr;
 
 struct ZoneR { D2D1_RECT_F r; int id; };
 std::vector<ZoneR> g_zones, g_zones_prec;
+float g_barre_libre = 800;   // barre du haut : x où finit la place libre à gauche de la langue et de la mise à jour
 // Navigation à la manette : sélecteurs ‹ › et onglets, déclarés par le dessin à chaque image comme les zones (un
 // réglage ou un onglet ajouté est navigable sans liste à tenir à jour)
 struct SelR { int zg, zd, ligne; };   // zones ‹ et ›, et la ligne entière quand elle est cliquable (onglet Manette)
@@ -113,8 +114,19 @@ void vider_cache() {
     g_cache.clear();
 }
 
+// Une écriture dont les lettres se lient ou s'empilent (arabe, devanagari ; thaï, ses voyelles et tons au-dessus et
+// au-dessous) : l'interlettrage des titres en capitales les sépare, il n'est pas appliqué au texte qui en contient.
+bool ecriture_liee(const std::wstring& s) {
+    for (const wchar_t c : s)
+        if ((c >= 0x0600 && c <= 0x08FF) || (c >= 0x0900 && c <= 0x097F) || (c >= 0x0E00 && c <= 0x0E7F) ||
+            (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF))
+            return true;
+    return false;
+}
+
 // mise en page mise en cache : texte, format, largeur max., interlettrage, retour à la ligne
 IDWriteTextLayout* mise(const std::wstring& s, Fmt f, float largeur = 2000.f, float espace = 0.f, bool lignes = false) {
+    if (espace != 0.f && ecriture_liee(s)) espace = 0.f;
     wchar_t cle[64];
     swprintf(cle, 64, L"%d|%.1f|%.1f|%d|", (int)f, largeur, espace, (int)lignes);
     std::wstring k = cle + s;
@@ -588,8 +600,8 @@ std::wstring nom_fichier(const std::wstring& p) {
 
 void bloc_copie() {
     const float y = 452;
-    texte(T("copie"), F_PETIT, 44, y + 2, GRIS, 1.f, 2.5f);
-    float x = 124;
+    // le nom du fichier après l'étiquette : celle d'une autre langue est souvent plus longue que « COPIE »
+    float x = std::max(124.f, 44 + texte(T("copie"), F_PETIT, 44, y + 2, GRIS, 1.f, 2.5f) + 12);
     if (!g.copie.empty()) x += texte(nom_fichier(g.copie), F_CORPS, x, y, TEXTE, 1.f, 0.f, 0, 240) + 12;
     const std::wstring lien = g.copie.empty() ? T("choisir") : T("changer");
     const float lw = texte(lien, F_CORPS, x, y, survol(Z_COPIE) ? BLANC : VERT, 1.f, 0.5f);
@@ -626,8 +638,15 @@ void bloc_copie() {
         const float lw = texte(T("jeu_obsolete_aide"), F_CORPS, lx, ly, sv ? BLANC : libre ? VERT : GRIS, 1.f, 0.5f);
         if (libre) zone(D2D1::RectF(lx - 4, ly - 4, lx + lw + 6, ly + 20), Z_MAJ_JEU);
         if (sv) ligne(lx, ly + 19, lx + lw, ly + 19, BLANC, 0.8f, 1.f);
-        if (!message) texte(T("jeu_obsolete_detail"), F_CORPS, 44 + lw + 14, y + 66, GRIS, 1.f, 0.f, 0, 330);
-        else texte_lignes(g.statut_jeu, F_CORPS, 44, y + 66, 640, AMBRE);
+        if (!message) {
+            // le détail suit le lien, ou passe dessous quand il irait sous la page ouverte (ou sur la planète) : le
+            // lien et le détail d'une autre langue sont souvent plus longs
+            const std::wstring d = T("jeu_obsolete_detail");
+            const float dx = 44 + lw + 14, bord = g.page != Page::Aucune ? 425.f : 640.f;
+            IDWriteTextLayout* ld = mise(d, F_CORPS);
+            if (ld && dx + largeur_texte(ld) <= bord) texte(d, F_CORPS, dx, y + 66, GRIS);
+            else texte(d, F_CORPS, 44, y + 88, GRIS, 1.f, 0.f, 0, bord - 44);
+        } else texte_lignes(g.statut_jeu, F_CORPS, 44, y + 66, 640, AMBRE);
     } else texte(!g.jeu_pret ? T("jeu_absent_aide") : T("jeu_pret_aide"), F_CORPS, 44, y + 66, GRIS, 1.f, 0.f, 0, 400);
 }
 
@@ -645,7 +664,23 @@ void bandeau(float t) {
 }
 
 void barre_haut() {
-    // mise à jour disponible (releases GitHub)
+    // langue du launcher : son nom dans sa propre langue, qui ouvre le choix des langues (boite_langues)
+    const float y = 14, xd = 910;
+    {
+        const std::wstring nom = nom_langue_ui(g.langue);
+        const bool sv = survol(Z_LANGUE) || g.choix_langue;
+        const float wn = std::min(140.f, largeur_texte(mise(nom, F_PETIT, 140.f, 1.f)));
+        const float x0 = xd - wn - 14;
+        texte(nom, F_PETIT, x0, y, sv ? BLANC : VERT, 1.f, 1.f, 0, 140.f);
+        // ▾ : une liste à ouvrir
+        const float cx = xd - 4, cy = y + 9;
+        ligne(cx - 4, cy - 2, cx, cy + 2, sv ? BLANC : VERT, 0.9f, 1.2f);
+        ligne(cx, cy + 2, cx + 4, cy - 2, sv ? BLANC : VERT, 0.9f, 1.2f);
+        ligne(x0, y + 17, xd + 1, y + 17, sv ? BLANC : VERT, sv ? 0.8f : 0.35f, 1.f);
+        zone(D2D1::RectF(x0 - 6, y - 6, xd + 8, y + 22), Z_LANGUE);
+        g_barre_libre = x0 - 18;
+    }
+    // mise à jour disponible (releases GitHub), à gauche de la langue
     std::wstring maj;
     {
         std::lock_guard<std::mutex> l(g.maj_lk);
@@ -655,22 +690,12 @@ void barre_haut() {
         wchar_t s[96];
         swprintf(s, 96, T("maj_dispo"), maj.c_str());
         const bool sv = survol(Z_MAJ);
-        const float w = texte(s, F_PETIT, 820, 14, sv ? BLANC : AMBRE, 1.f, 1.5f, 2);
-        zone(D2D1::RectF(820 - w - 6, 8, 826, 32), Z_MAJ);
-        if (sv) ligne(820 - w, 31, 820, 31, BLANC, 0.8f, 1.f);
+        const float xm = std::min(820.f, g_barre_libre);
+        const float w = texte(s, F_PETIT, xm, 14, sv ? BLANC : AMBRE, 1.f, 1.5f, 2);
+        zone(D2D1::RectF(xm - w - 6, 8, xm + 6, 32), Z_MAJ);
+        if (sv) ligne(xm - w, 31, xm, 31, BLANC, 0.8f, 1.f);
+        g_barre_libre = xm - w - 20;
     }
-    // langues
-    const float y = 14;
-    const bool fr = g.langue == Langue::Fr;
-    float x = 846;
-    float w = texte(L"FR", F_PETIT, x, y, fr ? VERT : survol(Z_FR) ? BLANC : GRIS, 1.f, 1.5f);
-    if (fr) ligne(x, y + 17, x + w - 1.5f, y + 17, VERT, 1.f, 1.f);
-    zone(D2D1::RectF(x - 6, y - 4, x + w + 4, y + 20), Z_FR);
-    texte(L"·", F_PETIT, x + w + 6, y, GRIS);
-    x += w + 18;
-    w = texte(L"EN", F_PETIT, x, y, !fr ? VERT : survol(Z_EN) ? BLANC : GRIS, 1.f, 1.5f);
-    if (!fr) ligne(x, y + 17, x + w - 1.5f, y + 17, VERT, 1.f, 1.f);
-    zone(D2D1::RectF(x - 4, y - 4, x + w + 6, y + 20), Z_EN);
     // réduire, fermer
     const float bx = 922, by = 6, bw = 32, bh = 28;
     if (survol(Z_REDUIRE)) rect(bx, by, bx + bw, by + bh, VERT, 0.16f);
@@ -793,8 +818,9 @@ void page_reglages() {
     libelle(y, "reg_raccourci", rac == 1 ? "rac_present" : rac == 2 ? "rac_ailleurs" : "rac_absent");
     bouton_contour(652, y, 940, y + 28, T(rac == 1 ? "rac_retirer" : "rac_creer"), Z_RACCOURCI);
     y += pas + 8;
-    texte(T("experts"), F_PETIT, PX0 + 24, y, VERT, 0.85f, 3.f);
-    ligne(PX0 + 140, y + 8, PX1 - 24, y + 8, VERT, 0.15f);
+    // le filet part après le titre, dont la longueur dépend de la langue
+    const float te = texte(T("experts"), F_PETIT, PX0 + 24, y, VERT, 0.85f, 3.f);
+    ligne(std::max(PX0 + 140, PX0 + 24 + te + 12), y + 8, PX1 - 24, y + 8, VERT, 0.15f);
     y += 20;
     libelle(y, "reg_fils", nullptr);
     if (g.fils == 0) swprintf(v, 64, T("auto_fils"), fils_effectifs());
@@ -1580,7 +1606,7 @@ void page_controles() {
     texte(T("ctl_clavier"), F_PETIT, c1, y, VERT, 0.9f, 2.f);
     texte(T("ctl_manette"), F_PETIT, c2, y, VERT, 0.9f, 2.f);
     y += 20;
-    const std::wstring ou = g.langue == Langue::Fr ? L"ou  " : L"or  ";
+    const std::wstring ou = std::wstring(T("ou")) + L"  ";
     struct Ligne { std::wstring bouton; std::vector<int> actions; std::wstring manette; unsigned confort; };
     std::vector<Ligne> L = {
         {L"A", {K_A}, L"B  /  ○", 0x1C},
@@ -2489,7 +2515,8 @@ void accueil_greffons() {
         const bool inactif = e.r.drapeaux & SAR_UI_DISABLED;
         const float tw = std::min(160.f, largeur_texte(mise(w8(e.titre), F_PETIT, 160.f, 1.f)));
         float w = tw + 18 + (a_icone(e.r.icone) ? 20 : 0) + (e.r.badge ? 22 : 0);
-        if (x + w > 800) break;   // la mise à jour, les langues et les boutons de la fenêtre gardent leur place
+        if (x + w > std::min(800.f, g_barre_libre)) break;   // la mise à jour, la langue et les boutons de la fenêtre
+                                                             // gardent leur place
         const int z = inactif ? Z_AUCUNE : gf::zone(gf::C_ACCUEIL, gf::S_AUCUNE, e.i);
         const bool sv = z != Z_AUCUNE && survol(z);
         rect(x, 8, x + w, 32, sv ? VERT : NOIR, sv ? 0.16f : 0.45f);
@@ -2579,6 +2606,47 @@ void greffons_dessus() {
 }
 }  // namespace
 
+// Choix de la langue du launcher (la langue en haut, Z_LANGUE) : par-dessus l'accueil et les pages, seules ses zones
+// restent cliquables. Chaque langue est écrite dans sa propre langue ; la langue actuelle est marquée.
+void boite_langues() {
+    g_zones.clear();
+    g_sels.clear();
+    g_onglets.clear();
+    rect(0, 0, LARGEUR, HAUTEUR, NOIR, 0.62f);
+    constexpr int COLS = 3;
+    const int lignes = (NB_LANGUES_UI + COLS - 1) / COLS;
+    const float w = 660, ch = 30, ecart = 8, x0 = (LARGEUR - w) / 2, x1 = x0 + w;
+    const float h = 64 + lignes * (ch + ecart) - ecart + 26, y0 = (HAUTEUR - h) / 2, y1 = y0 + h;
+    rect(x0, y0, x1, y1, 0x010402, 0.97f);
+    cadre(x0, y0, x1, y1, VERT, 0.3f);
+    equerres(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 18, VERT, 0.9f);
+    texte(T("langue_titre"), F_PETIT, x0 + 28, y0 + 20, VERT, 1.f, 2.f);
+    ligne(x0 + 28, y0 + 44, x1 - 28, y0 + 44, VERT, 0.18f);
+    // croix : fermer sans changer
+    const float fx = x1 - 46, fy = y0 + 12;
+    const bool fsv = survol(Z_FERMER_PAGE);
+    ligne(fx + 10, fy + 8, fx + 20, fy + 18, fsv ? BLANC : TEXTE, 1.f, 1.3f);
+    ligne(fx + 20, fy + 8, fx + 10, fy + 18, fsv ? BLANC : TEXTE, 1.f, 1.3f);
+    zone(D2D1::RectF(fx, fy, fx + 30, fy + 26), Z_FERMER_PAGE);
+    const float cw = (w - 56 - (COLS - 1) * 12) / COLS;
+    for (int i = 0; i < NB_LANGUES_UI; i++) {
+        const int c = i / lignes, r = i % lignes;   // par colonnes : l'ordre se lit de haut en bas
+        const float bx = x0 + 28 + c * (cw + 12), by = y0 + 64 + r * (ch + ecart);
+        const int z = Z_LANGUE0 + i;
+        const bool actuelle = g.langue == LANGUES_UI[i], sv = survol(z);
+        rect(bx, by, bx + cw, by + ch, actuelle || sv ? VERT : NOIR, actuelle ? 0.22f : sv ? 0.14f : 0.5f);
+        cadre(bx, by, bx + cw, by + ch, VERT, actuelle ? 0.95f : sv ? 0.8f : 0.35f);
+        texte(nom_langue_ui(LANGUES_UI[i]), F_CORPS, bx + 12, by + 6, actuelle || sv ? BLANC : TEXTE, 1.f, 0.f, 0,
+              cw - 34);
+        if (actuelle) {   // ✓
+            const float cx = bx + cw - 18, cy = by + ch / 2;
+            ligne(cx - 5, cy, cx - 1, cy + 4, VERT_PALE, 1.f, 1.6f);
+            ligne(cx - 1, cy + 4, cx + 6, cy - 4, VERT_PALE, 1.f, 1.6f);
+        }
+        zone(D2D1::RectF(bx, by, bx + cw, by + ch), z);
+    }
+}
+
 // Question à l'écran (lanceur.cpp, demander) : par-dessus tout, seules ses zones restent cliquables
 void boite_question() {
     const Question& q = g.question;
@@ -2635,6 +2703,7 @@ void dessin_image() {
     bandeau(t);
     barre_haut();
     greffons_dessus();   // ce que les mods montrent : accueil, tiroir, fenêtre, notifications, questions, clavier
+    if (g.choix_langue) boite_langues();
     if (g.question.active) boite_question();
     cadre(0, 0, LARGEUR, HAUTEUR, VERT, 0.45f);
     if (g.pad_nav)   // sélection à la manette : un cadre autour de la zone choisie (la souris, elle, la survole)

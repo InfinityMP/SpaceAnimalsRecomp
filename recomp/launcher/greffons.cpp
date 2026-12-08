@@ -313,7 +313,7 @@ const char* plugin_version_port() {
 
 namespace uih {
 uint32_t hote() { return SAR_UI_HOST_LAUNCHER; }
-std::string langue() { return lz::g.langue == lz::Langue::Fr ? "fr" : "en"; }
+std::string langue() { return lz::g.langue; }   // la langue choisie en haut du launcher (LANGUES_UI)
 std::string profil() { return ""; }   // le launcher n'a pas de profils de joueurs
 const char* journal_nom() { return "lanceur.log"; }
 void avis(const std::string& texte, int secondes) {

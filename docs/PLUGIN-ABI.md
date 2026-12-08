@@ -206,8 +206,14 @@ In the game (`runtime/os/ui_mods.cpp`), the in-game menu (F1) is the overlay:
   callback runs once, `on_close` still runs at the end. The runtime reads a plugin's strings and buffers before
   taking any lock, so a fault there leaves none held. Not covered: a stack overflow, a wait that never ends, a C++
   exception, the plugin's own threads.
-- **Languages.** `<mod>/i18n/<lang>.json`, a flat JSON object of strings, read once per language: the menu's
-  language, then its base (`pt-BR` → `pt`), then `en`. `tr`/`trf`/`text`/`format` and every `*_key` field use it.
+- **Languages.** `<mod>/i18n/<lang>.json`, a flat JSON object of strings, read once per language. A key is looked
+  up in the current language, then its base (`pt-BR` → `pt`, `es-419` → `es`, `zh-Hant` → `zh`), then `en`, then
+  the fallback string the plugin passed. `tr`/`trf`/`text`/`format` and every `*_key` field use it. The codes are
+  the launcher's 25: `en ja fr de it es nl pt pt-BR ru zh-Hans zh-Hant ko es-419 ca
+  gl eu pl tr uk th vi id ar hi`. In the game the language is the launcher's choice (passed as `RECOMP_UI_LANG` when
+  it starts the game), else the game's own language setting; on the start screen it is the language picked in the launcher's
+  top-bar selector, which switches every plugin page at once. The launcher draws with DirectWrite (Pango on Linux),
+  so Arabic, Hindi and Thai strings are shaped there; the in-game menu does not shape Arabic or Hindi yet.
 - **Services.** `setting_get/set` (the mod's settings file), `data_dir` (`%APPDATA%\SpaceAnimalsRecomp\mod-data\<mod>`),
   `open_url` (http/https in the player's browser), `clipboard_set`, `on_close` (runs before `on_exit`).
 

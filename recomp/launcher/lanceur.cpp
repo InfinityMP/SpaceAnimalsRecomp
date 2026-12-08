@@ -210,7 +210,7 @@ bool verifier_copie(const std::wstring& chemin, std::wstring& msg) {
     msg.clear();
     HANDLE f = CreateFileW(chemin.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE) {
-        msg = g.langue == Langue::Fr ? L"Copie introuvable : " + chemin : L"Copy not found: " + chemin;
+        msg = T("copie_introuvable") + chemin;
         return false;
     }
     auto lire = [&](uint64_t off, void* d, DWORD n) {
@@ -243,8 +243,7 @@ bool verifier_copie(const std::wstring& chemin, std::wstring& msg) {
     }
     CloseHandle(f);
     if (!ok)
-        msg = g.langue == Langue::Fr ? L"Copie non reconnue : il faut Star Fox avec la mise à jour 2.0.0 (v131072)."
-                                     : L"Copy not recognized: Star Fox with update 2.0.0 (v131072) is required.";
+        msg = T("copie_non_reconnue");
     return ok;
 }
 
@@ -266,10 +265,9 @@ void config_lire() {
             CloseHandle(f);
         }
     }
-    const std::wstring l = ini_lire(L"langue", L"");
-    if (l == L"fr") g.langue = Langue::Fr;
-    else if (l == L"en") g.langue = Langue::En;
-    else g.langue = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH ? Langue::Fr : Langue::En;
+    // langue du launcher : celle choisie (LANGUES_UI), sinon celle du système la plus proche
+    const std::string l = utf8(ini_lire(L"langue", L""));
+    g.langue = langue_ui_connue(l) ? l : langue_ui_systeme();
     g.copie = ini_lire(L"copie", L"");
     // Dossier d'installation déplacé depuis le dernier démarrage (« Emplacement du jeu » de la page Réglages, ou à la
     // main) : une copie du jeu rangée dans l'ancien dossier a suivi, son chemin est refait
@@ -290,7 +288,7 @@ void config_lire() {
 }
 
 void config_ecrire() {
-    ini_ecrire(L"langue", g.langue == Langue::Fr ? L"fr" : L"en");
+    ini_ecrire(L"langue", wide(g.langue));
     ini_ecrire(L"copie", g.copie);
     ini_ecrire(L"volume", std::to_wstring(g.volume));
     ini_ecrire(L"fond", g.fond_video ? L"extraits" : L"sobre");
@@ -1547,6 +1545,8 @@ void lancer_jeu() {
     if (!g.copie.empty() && existe(g.copie)) SetEnvironmentVariableW(L"RECOMP_NUP", g.copie.c_str());
     // menu en jeu (F1) : il écrit le volume changé pendant la partie dans lanceur.ini (runtime/os/settings.cpp)
     SetEnvironmentVariableW(L"RECOMP_LANCEUR_INI", g.ini.c_str());
+    // langue choisie en haut du launcher : celle des textes des mods dans le jeu (runtime/os/ui_mods.cpp)
+    SetEnvironmentVariableW(L"RECOMP_UI_LANG", wide(g.langue).c_str());
     // environnement : celui du launcher, plus le volume choisi
     std::vector<wchar_t> env;
     if (g.volume != 100) {
@@ -1970,6 +1970,18 @@ void action(int z) {
         if (z == Z_Q_OUI || z == Z_Q_NON) g.question.reponse = z == Z_Q_OUI;
         return;
     }
+    if (g.choix_langue) {   // fenêtre du choix de la langue : seules ses langues répondent
+        if (z >= Z_LANGUE0 && z < Z_LANGUE0 + NB_LANGUES_UI) {
+            g.langue = LANGUES_UI[z - Z_LANGUE0];
+            g.choix_langue = false;
+            g.zone_survol = Z_LANGUE;
+            config_ecrire();
+            jlog(L"launcher language: %hs", g.langue.c_str());
+        } else if (z == Z_FERMER_PAGE) {   // sa croix
+            g.choix_langue = false, g.zone_survol = Z_LANGUE;
+        }
+        return;
+    }
     if (z >= Z_GREFFON0 && z <= Z_GREFFON_FIN) {   // ce que montrent les greffons des mods (greffons.h)
         greffons::action(z);
         return;
@@ -2072,8 +2084,11 @@ void action(int z) {
     case Z_REDUIRE: ShowWindow(g.hwnd, SW_MINIMIZE); return;
     case Z_COPIE:
     case Z_PARCOURIR: choisir_copie(); return;
-    case Z_FR: g.langue = Langue::Fr; config_ecrire(); return;
-    case Z_EN: g.langue = Langue::En; config_ecrire(); return;
+    case Z_LANGUE:   // la langue en haut : la fenêtre du choix s'ouvre, la langue actuelle choisie à la manette
+        g.choix_langue = true;
+        for (int i = 0; i < NB_LANGUES_UI; i++)
+            if (g.langue == LANGUES_UI[i] && g.pad_nav) g.zone_survol = Z_LANGUE0 + i;
+        return;
     case Z_FERMER_PAGE: g.page = Page::Aucune; return;
     case Z_RES_G:
     case Z_RES_D: cycler(g.reglages.resolution, {0, 720, 1080, 1440, 2160}, z == Z_RES_D ? 1 : -1); reglages_ecrire(); return;
@@ -2248,6 +2263,10 @@ void manette_naviguer() {
             const int sel = g.pad_nav && zone_presente(g.zone_survol) ? g.zone_survol : g.question.defaut;
             g.question.reponse = sel == Z_Q_OUI;
         }
+        return;
+    }
+    if (g.choix_langue) {   // choix de la langue : B le ferme ; la croix et A passent par les zones, comme ailleurs
+        if (appui(P_EST)) g.choix_langue = false, g.zone_survol = Z_LANGUE;
         return;
     }
     if (appui(P_EST)) {   // comme Échap
@@ -2469,6 +2488,27 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         if (m == WM_SYSKEYDOWN) break;
+        if (g.choix_langue) {   // choix de la langue : Échap ferme, les flèches passent d'une langue à l'autre, Entrée choisit
+            const bool sur_langue = g.zone_survol >= Z_LANGUE0 && g.zone_survol < Z_LANGUE0 + NB_LANGUES_UI;
+            if (w == VK_ESCAPE) {
+                g.choix_langue = false, g.zone_survol = Z_LANGUE;
+            } else if (w == VK_RETURN || w == 0x20) {
+                if (sur_langue) action(g.zone_survol);
+            } else if (w >= 0x25 && w <= 0x28) {   // VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN
+                int z = sur_langue ? g.zone_survol : Z_AUCUNE;
+                if (z == Z_AUCUNE) {
+                    for (int i = 0; i < NB_LANGUES_UI; i++)
+                        if (g.langue == LANGUES_UI[i]) z = Z_LANGUE0 + i;
+                } else {
+                    const int v = zone_voisine(z, w == 0x25 ? -1 : w == 0x27 ? 1 : 0, w == 0x26 ? -1 : w == 0x28 ? 1 : 0);
+                    if (v != Z_AUCUNE) z = v;
+                }
+                g.zone_survol = z;
+                g.pad_nav = true;   // sélection affichée par le cadre, comme à la manette
+                g.sx = g.sy = -1;
+            }
+            return 0;
+        }
         if (greffons::saisie()) {   // une ligne de texte d'un mod : Entrée garde le texte, Échap l'annule (WM_CHAR tape)
             if (w == VK_RETURN) greffons::entree();
             else if (w == VK_ESCAPE) greffons::retour();
@@ -2669,8 +2709,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE:
         if (g_desinstallation) return 0;   // le Python de la désinstallation est dans l'image, démontée à la fermeture
         if (g.cons.active && !_wgetenv(L"LANCEUR_CAPTURE_QUITTER") && !g.quitter_sans_question) {
-            const wchar_t* q = g.langue == Langue::Fr ? L"Une tâche est en cours (construction, shaders, mise à jour ou déplacement). L'arrêter et quitter ?"
-                                                      : L"A task is running (build, shaders, update or move). Stop it and quit?";
+            const wchar_t* q = T("quitter_tache");
             if (!demander(q, MB_YESNO | MB_ICONWARNING)) return 0;
         }
         annuler_construction();

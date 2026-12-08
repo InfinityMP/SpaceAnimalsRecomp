@@ -17,6 +17,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <memory>
@@ -29,7 +31,15 @@ namespace hos {
 // ======================================================================== l'hôte du jeu (ui_hote.h)
 namespace uih {
 uint32_t hote() { return SAR_UI_HOST_GAME; }
-std::string langue() { return language_code(); }
+// la langue choisie en haut du launcher (RECOMP_UI_LANG, l'un des codes de sar_ui.h « Languages ») quand il a lancé le
+// jeu ; sinon celle du jeu
+std::string langue() {
+    static const std::string lanceur = [] {
+        const char* e = getenv("RECOMP_UI_LANG");
+        return std::string(e && *e && strlen(e) < 16 ? e : "");
+    }();
+    return lanceur.empty() ? language_code() : lanceur;
+}
 std::string profil() { return ""; }   // le jeu n'a pas de profils : un seul joueur
 const char* journal_nom() { return "recomp_run.log"; }
 void avis(const std::string& texte, int secondes) { menu::avis(texte, secondes); }

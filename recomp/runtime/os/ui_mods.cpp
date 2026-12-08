@@ -414,10 +414,15 @@ void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, b
         case D_ESPACE: break;
         case D_PROGRES: {
             texte_milieu(c, c.f.texte, 16 * u, xl, ym, kTexte, d.label.c_str());
-            const float x1 = xr - 70 * u, x0 = x1 - 220 * u, ep = 4 * u;
+            // le texte à droite a sa place (au moins celle de « 100 % »), la barre ce qui reste jusqu'au libellé, 220
+            // points au plus : un long texte n'est plus dessiné sur la barre
+            const float tw = d.valeur.empty() ? 0 : taille_de(c.f.gras, 15 * u, d.valeur.c_str()).x;
+            const float lw = d.label.empty() ? 0 : taille_de(c.f.texte, 16 * u, d.label.c_str()).x + 16 * u;
+            const float x1 = xr - std::max(70 * u, tw + 14 * u), ep = 4 * u;
+            const float x0 = std::max(x1 - 220 * u, xl + lw);
             if (d.part < 0) {
                 roue(c, ImVec2(x1 - 10 * u, ym), 8 * u);
-            } else {
+            } else if (x1 - x0 >= 24 * u) {   // (plus de place pour la barre : le libellé et le texte seuls)
                 c.d->AddRectFilled(ImVec2(x0, ym - ep), ImVec2(x1, ym + ep), alpha(kVertFonce, 0.45f), ep);
                 c.d->AddRectFilled(ImVec2(x0, ym - ep), ImVec2(x0 + (x1 - x0) * std::clamp(d.part, 0.0f, 1.0f), ym + ep),
                                    d.ton ? couleur_ton(d.ton) : kVert, ep);

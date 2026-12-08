@@ -762,6 +762,31 @@ int ui_popup(void* ctx, const char* page_) {
     return 1;
 }
 
+// open_entry : l'entrée de la barre latérale à choisir quand la page (greffon, page) se construit (sous g_mx)
+std::map<std::pair<int, std::string>, std::string> g_entrees_voulues;
+
+int ui_open_entry(void* ctx, const char* page_, const char* entree_) {
+    const int g = greffon_de(ctx);
+    if (g < 0) return 0;
+    const std::string page = copie(page_, 127), entree = copie(entree_, 127);
+    std::lock_guard<std::mutex> lk(g_mx);
+    auto it = g_gr[g].pages.find(page);
+    if (it == g_gr[g].pages.end() || it->second.disposition != SAR_UI_LAYOUT_SIDEBAR_CONTENT) {
+        journal(g, "ui: open_entry('%s', '%s'): no such SIDEBAR_CONTENT page of the mod", page.c_str(), entree.c_str());
+        return 0;
+    }
+    bool trouvee = false;
+    for (const NavR& n : g_gr[g].navs)
+        if (n.page == page && n.id == entree && !(n.drapeaux & SAR_UI_HIDDEN)) trouvee = true;
+    if (!trouvee) {
+        journal(g, "ui: open_entry('%s', '%s'): no such shown entry of the page", page.c_str(), entree.c_str());
+        return 0;
+    }
+    g_entrees_voulues[{g, page}] = entree;
+    g_ouvertures.push_back({g, page});
+    return 1;
+}
+
 void remplir_table(int g) {
     Greffe& gr = g_gr[g];
     SarUiApi& a = gr.api;
@@ -806,6 +831,7 @@ void remplir_table(int g) {
     a.text = ui_text;
     a.format = ui_format;
     a.popup = ui_popup;
+    a.open_entry = ui_open_entry;
 }
 
 // ======================================================================== rappels sous garde
@@ -833,6 +859,9 @@ void effacer_inscriptions(int g) {   // sous g_mx
     g_ouvertures.erase(std::remove_if(g_ouvertures.begin(), g_ouvertures.end(), [g](const auto& o) { return o.first == g; }), g_ouvertures.end());
     g_surgissantes.erase(std::remove_if(g_surgissantes.begin(), g_surgissantes.end(), [g](const auto& o) { return o.first == g; }),
                          g_surgissantes.end());
+    for (auto it = g_entrees_voulues.begin(); it != g_entrees_voulues.end();)
+        if (it->first.first == g) it = g_entrees_voulues.erase(it);
+        else ++it;
 }
 
 void en_panne(int g, const char* quoi, const FauteGardee& f) {
@@ -1105,7 +1134,8 @@ void b_progress(const SarUiBuilder* b, const char* label, float part, const char
         d->valeur = tx(b, texte);
         d->part = part == part ? part : -1;   // NaN : la roue
         d->ton = ton;
-        if (d->valeur.empty() && d->part >= 0) d->valeur = std::to_string((int)std::lround(std::clamp(d->part, 0.0f, 1.0f) * 100)) + " %";
+        // NULL : le pour cent du runtime ; "" : aucun texte (la barre seule)
+        if (!texte && d->part >= 0) d->valeur = std::to_string((int)std::lround(std::clamp(d->part, 0.0f, 1.0f) * 100)) + " %";
     }
 }
 int b_ask(const SarUiBuilder* b, const char* id, const char* titre, const char* texte, const char* const* reponses, int n,
@@ -1657,6 +1687,11 @@ void rafraichir_greffon(Surface& s) {
                     if (n.page == s.page && !(n.drapeaux & SAR_UI_HIDDEN)) v.push_back(&n);
                 std::stable_sort(v.begin(), v.end(), [](const NavR* a, const NavR* b) { return a->ordre != b->ordre ? a->ordre < b->ordre : a->seq < b->seq; });
                 const NavR* choisie = nullptr;
+                // open_entry : l'entrée demandée, une fois, à la première construction de la page qui suit
+                if (auto w = g_entrees_voulues.find({s.g, s.page}); w != g_entrees_voulues.end()) {
+                    s.etat.nav = w->second;
+                    g_entrees_voulues.erase(w);
+                }
                 for (const NavR* n : v) {
                     s.nav_ids.push_back(n->id);
                     s.nav_labels.push_back(titre_de(s.g, n->label, n->label_cle));

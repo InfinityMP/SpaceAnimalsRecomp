@@ -74,6 +74,7 @@ static void options(const SarUiBuilder *b, void *user) {
     if (b->button(b, "press", "Press me", SAR_UI_BUTTON_PRIMARY)) g_presses++, LOG("press %d", g_presses);
     b->progress(b, "Progress", (float)g_vol, NULL, 0);
     b->progress(b, "Waiting", 0.0f / 0.0f, "…", 0);
+    b->progress(b, "Provider", 0.6f, "Choose your provider", 0);   // un long texte : à côté de la barre, pas dessus
     b->text(b, SAR_UI_TONE_DIM, t);
 }
 
@@ -210,6 +211,10 @@ static int setup(void) {
     SarUiNavItem n1 = {.size = sizeof n1, .page = "main", .id = "general", .label = "General", .badge = 2, .build = sidebar_general};
     SarUiNavItem n2 = {.size = sizeof n2, .page = "main", .id = "about", .label = "About", .order = 1, .build = sidebar_about};
     LOG("nav: %d %d", ui->nav_item(ui->ctx, &n1), ui->nav_item(ui->ctx, &n2));
+    if (getenv("PROBE_UI_ENTRY") && SAR_UI_HAS(ui, SarUiApi, open_entry)) {   // la page « main » ouverte sur cette entrée
+        LOG("open_entry refused as it should: %d %d", ui->open_entry(ui->ctx, "main", "nope"), ui->open_entry(ui->ctx, "popup", "general"));
+        LOG("open_entry: %d", ui->open_entry(ui->ctx, "main", getenv("PROBE_UI_ENTRY")));
+    }
     SarUiPage pp = {.size = sizeof pp, .layout = SAR_UI_LAYOUT_CONTENT, .id = "popup", .title = "Probe popup", .build = popup, .present = SAR_UI_PRESENT_POPUP, .subtitle = "subtitle"};
     LOG("page popup: %d", ui->page(ui->ctx, &pp));
     SarUiTab t = {.size = sizeof t, .where = SAR_UI_TAB_OVERLAY, .id = "probe", .title = "Probe", .badge = 1, .page = "main", .title_key = "probe.title"};

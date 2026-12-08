@@ -118,6 +118,12 @@ enum Zone : int {
     Z_MOD0, Z_MOD_FIN = Z_MOD0 + 15,                          // page Mods : activer / désactiver le mod de la ligne
     Z_MODRET0, Z_MODRET_FIN = Z_MODRET0 + 15,                 // page Mods : retirer le mod de la ligne
     Z_GREFFON0, Z_GREFFON_FIN = Z_GREFFON0 + 1499,           // ce que les greffons montrent (greffons.h, zone)
+    // explorateur de fichiers (explorateur.h) : fermer, dossier parent, gestionnaire de fichiers, utiliser ce dossier,
+    // tout afficher ; étapes du chemin, lieux, lignes du dossier ouvert
+    Z_EX_FERMER, Z_EX_HAUT, Z_EX_SYSTEME, Z_EX_UTILISER, Z_EX_TOUT,
+    Z_EX_MIETTE0, Z_EX_MIETTE_FIN = Z_EX_MIETTE0 + 7,
+    Z_EX_LIEU0, Z_EX_LIEU_FIN = Z_EX_LIEU0 + 79,
+    Z_EX_LIGNE0, Z_EX_LIGNE_FIN = Z_EX_LIGNE0 + 19999,
 };
 
 // tâche en cours, lancée par le launcher (même protocole de lignes « @… »)

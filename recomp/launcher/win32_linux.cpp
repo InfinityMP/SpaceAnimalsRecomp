@@ -760,11 +760,13 @@ bool traduire(const SDL_Event& e, MSG* m) {
         m->message = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? WM_LBUTTONDOWN : WM_LBUTTONUP;
         m->lParam = MAKELPARAM((int)lroundf(e.button.x * k), (int)lroundf(e.button.y * k));
         return true;
-    case SDL_EVENT_MOUSE_WHEEL: {   // comme Windows : crans × 120 en haut de wParam, positif vers le haut
-        const int d = (int)lroundf((e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y) * WHEEL_DELTA);
+    case SDL_EVENT_MOUSE_WHEEL: {   // molette : des crans de WHEEL_DELTA (vers le haut : positif), comme Windows
+        const float y = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
+        const int d = (int)lroundf(y * WHEEL_DELTA);
         if (!d) return false;
         m->message = WM_MOUSEWHEEL;
-        m->wParam = (WPARAM)((uint32_t)(WORD)(short)d << 16);
+        m->wParam = (WPARAM)((uint32_t)(uint16_t)(int16_t)d << 16);
+        m->lParam = MAKELPARAM((int)lroundf(e.wheel.mouse_x * k), (int)lroundf(e.wheel.mouse_y * k));
         return true;
     }
     case SDL_EVENT_TEXT_INPUT: {   // UTF-8 → un WM_CHAR par caractère (une ligne de texte d'un mod, greffons.cpp)
@@ -794,6 +796,11 @@ bool traduire(const SDL_Event& e, MSG* m) {
         case SDL_SCANCODE_ESCAPE: m->wParam = VK_ESCAPE; break;
         case SDL_SCANCODE_BACKSPACE: m->wParam = VK_BACK; break;
         case SDL_SCANCODE_TAB: m->wParam = VK_TAB; break;
+        // flèches (explorateur de fichiers) : VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN de Windows
+        case SDL_SCANCODE_LEFT: m->wParam = 0x25; break;
+        case SDL_SCANCODE_UP: m->wParam = 0x26; break;
+        case SDL_SCANCODE_RIGHT: m->wParam = 0x27; break;
+        case SDL_SCANCODE_DOWN: m->wParam = 0x28; break;
         case SDL_SCANCODE_LSHIFT:
         case SDL_SCANCODE_RSHIFT: m->wParam = VK_SHIFT; break;
         case SDL_SCANCODE_LCTRL:

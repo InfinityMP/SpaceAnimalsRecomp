@@ -198,9 +198,9 @@ struct WNDCLASSEXW {
 #define WM_LBUTTONUP 0x0202u
 #define WM_MOUSELEAVE 0x02A3u
 #define WM_CHAR 0x0102u        // un caractère tapé (SDL_EVENT_TEXT_INPUT) : wParam, le point de code entier
-#define WM_MOUSEWHEEL 0x020Au  // molette : HIWORD(wParam), crans × WHEEL_DELTA
+#define WM_MOUSEWHEEL 0x020Au   // molette : HIWORD(wParam), crans × WHEEL_DELTA (vers le haut : positif)
 #define WHEEL_DELTA 120
-#define GET_WHEEL_DELTA_WPARAM(w) ((short)HIWORD(w))
+#define GET_WHEEL_DELTA_WPARAM(w) ((short)(((w) >> 16) & 0xFFFF))
 #define WM_DPICHANGED 0x02E0u
 #define WM_APP 0x8000u
 

@@ -215,6 +215,7 @@ static int setup(void) {
         LOG("open_entry refused as it should: %d %d", ui->open_entry(ui->ctx, "main", "nope"), ui->open_entry(ui->ctx, "popup", "general"));
         LOG("open_entry: %d", ui->open_entry(ui->ctx, "main", getenv("PROBE_UI_ENTRY")));
     }
+    if (getenv("PROBE_UI_POPUP")) LOG("popup %s: %d", getenv("PROBE_UI_POPUP"), ui->popup(ui->ctx, getenv("PROBE_UI_POPUP")));
     SarUiPage pp = {.size = sizeof pp, .layout = SAR_UI_LAYOUT_CONTENT, .id = "popup", .title = "Probe popup", .build = popup, .present = SAR_UI_PRESENT_POPUP, .subtitle = "subtitle"};
     LOG("page popup: %d", ui->page(ui->ctx, &pp));
     SarUiTab t = {.size = sizeof t, .where = SAR_UI_TAB_OVERLAY, .id = "probe", .title = "Probe", .badge = 1, .page = "main", .title_key = "probe.title"};

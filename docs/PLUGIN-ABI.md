@@ -213,7 +213,10 @@ In the game (`runtime/os/ui_mods.cpp`), the in-game menu (F1) is the overlay:
   gl eu pl tr uk th vi id ar hi`. In the game the language is the launcher's choice (passed as `RECOMP_UI_LANG` when
   it starts the game), else the game's own language setting; on the start screen it is the language picked in the launcher's
   top-bar selector, which switches every plugin page at once. The launcher draws with DirectWrite (Pango on Linux),
-  so Arabic, Hindi and Thai strings are shaped there; the in-game menu does not shape Arabic or Hindi yet.
+  so Arabic, Hindi and Thai strings are shaped there. The in-game menu draws those scripts and Chinese, Japanese and
+  Korean with the system's fonts, joins Arabic letters and lays Arabic lines out right to left itself; without a
+  shaping engine, Devanagari consonant clusters keep a visible virama there. Write catalogs as plain Unicode in
+  logical order either way (`sar_ui.h`, "Languages").
 - **Services.** `setting_get/set` (the mod's settings file), `data_dir` (`%APPDATA%\SpaceAnimalsRecomp\mod-data\<mod>`),
   `open_url` (http/https in the player's browser), `clipboard_set`, `on_close` (runs before `on_exit`).
 

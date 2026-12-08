@@ -102,9 +102,10 @@
 //   - Arabic, Hindi, Thai: write them as plain Unicode, in logical order (the order they are typed), NFC: no
 //     Arabic Presentation Forms, no characters of a private-use area, no direction marks added to turn a line
 //     around. The host joins letters, builds syllables and orders each line: a text holding Arabic letters is laid
-//     out right to left even when it starts with Latin ("StarFoxMP: ...", "{n}/{max} ..."). The start screen does
-//     all of it today; the in-game menu does not yet (its font has no Arabic, Devanagari, Thai or CJK letters), which
-//     the runtime will add without a catalog changing;
+//     out right to left even when it starts with Latin ("StarFoxMP: ...", "{n}/{max} ..."). The start screen shapes
+//     with DirectWrite or Pango. The in-game menu draws Arabic, Devanagari, Thai, Chinese, Japanese and Korean with
+//     the system's fonts and joins Arabic itself; it has no shaping engine, so a Devanagari consonant cluster shows
+//     its virama (क्ष as क, virama, ष) where the start screen draws one shape;
 // i18n(ctx, key) is something else: the runtime's own text for a key of its catalog ("back", "ok"...), where a plugin
 // wants the exact wording of the runtime. SarUiBuilder.language names the menu language for what a catalog cannot do.
 //

@@ -18,6 +18,7 @@
 #include "menu.h"
 #include "menu_ui.h"
 #include "menu_vk.h"
+#include "ui_hote.h"   // uih::langue : l'ordre des polices de secours
 
 #include "backends/imgui_impl_vulkan.h"
 
@@ -25,9 +26,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
@@ -410,6 +413,88 @@ void envoyer_textures(VkCommandBuffer cb) {
 }
 
 // ---------------------------------------------------------------- polices
+// Polices de secours, fondues dans chaque police du menu : Bahnschrift, Segoe UI, Barlow ou Noto Sans n'ont que le
+// latin, le grec et le cyrillique. Dear ImGui (1.92) cherche une lettre dans la police puis dans chacune de celles-ci,
+// dans l'ordre, et ne lit que les lettres dessinées. Arabe (formes liées comprises, ecritures.cpp), devanagari, thaï,
+// puis le chinois, le japonais et le coréen, la langue du menu d'abord : les mêmes idéogrammes ont des tracés propres
+// à chacune. Lues une fois et gardées pour toutes les polices (l'atlas ne les libère pas).
+struct Secours {
+    std::vector<char> octets;
+    int face;   // dans un fichier .ttc
+    std::string nom;
+};
+std::vector<Secours> g_secours;
+
+bool lire_police(const std::string& chemin, int face, const char* nom) {
+    FILE* f = fopen(chemin.c_str(), "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    const long taille = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    Secours s{std::vector<char>(taille >= 12 && taille <= (64 << 20) ? (size_t)taille : 0), face, nom};
+    const bool lu = !s.octets.empty() && fread(s.octets.data(), 1, s.octets.size(), f) == s.octets.size();
+    fclose(f);
+    if (lu) g_secours.push_back(std::move(s));
+    return lu;
+}
+
+void charger_secours() {
+    static bool fait = false;   // une fois : les polices du menu peuvent être refaites, pas ces fichiers relus
+    if (fait) return;
+    fait = true;
+    const std::string lg = uih::langue();
+#ifdef _WIN32
+    const char* win = getenv("WINDIR");
+    const std::string d = std::string(win && *win ? win : "C:\\Windows") + "\\Fonts\\";
+    lire_police(d + "segoeui.ttf", 0, "Segoe UI (Arabic)");
+    if (!lire_police(d + "Nirmala.ttc", 0, "Nirmala UI (Devanagari)")) lire_police(d + "Nirmala.ttf", 0, "Nirmala UI (Devanagari)");
+    lire_police(d + "LeelawUI.ttf", 0, "Leelawadee UI (Thai)");
+    // idéogrammes : une police chinoise ou japonaise selon la langue ; le hangul : Malgun Gothic
+    const bool ko = lg == "ko";
+    if (ko) lire_police(d + "malgun.ttf", 0, "Malgun Gothic (Korean)");
+    if (lg == "ja") lire_police(d + "YuGothM.ttc", 0, "Yu Gothic (Japanese)");
+    else if (lg == "zh-Hant") lire_police(d + "msjh.ttc", 0, "Microsoft JhengHei (Traditional Chinese)");
+    else lire_police(d + "msyh.ttc", 0, "Microsoft YaHei (Chinese)");
+    if (!ko) lire_police(d + "malgun.ttf", 0, "Malgun Gothic (Korean)");
+#else
+    // Noto (SteamOS, Arch : /usr/share/fonts/noto et noto-cjk ; Debian, Ubuntu : truetype/noto et opentype/noto ;
+    // Fedora : google-noto*), sinon DejaVu Sans pour l'arabe
+    static const char* const dossiers[] = {"/usr/share/fonts/noto/", "/usr/share/fonts/truetype/noto/",
+                                           "/usr/share/fonts/google-noto/", "/usr/share/fonts/noto-cjk/",
+                                           "/usr/share/fonts/opentype/noto/", "/usr/share/fonts/google-noto-cjk/"};
+    auto premier = [&](std::initializer_list<const char*> fichiers, int face, const char* nom) {
+        for (const char* f : fichiers)
+            for (const char* d : dossiers)
+                if (lire_police(std::string(d) + f, face, nom)) return true;
+        return false;
+    };
+    if (!premier({"NotoSansArabicUI-Regular.ttf", "NotoSansArabic-Regular.ttf"}, 0, "Noto Sans Arabic") &&
+        !lire_police("/usr/share/fonts/TTF/DejaVuSans.ttf", 0, "DejaVu Sans (Arabic)"))
+        lire_police("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 0, "DejaVu Sans (Arabic)");
+    premier({"NotoSansDevanagariUI-Regular.ttf", "NotoSansDevanagari-Regular.ttf"}, 0, "Noto Sans Devanagari");
+    premier({"NotoSansThai-Regular.ttf", "NotoSansThaiUI-Regular.ttf"}, 0, "Noto Sans Thai");
+    // un fichier pour les quatre : ses faces sont japonaise, coréenne, chinoise simplifiée, traditionnelle (dans cet
+    // ordre dans NotoSansCJK-Regular.ttc), chacune avec les tracés de sa langue
+    const int face = lg == "ja" ? 0 : lg == "ko" ? 1 : lg == "zh-Hant" ? 3 : 2;
+    premier({"NotoSansCJK-Regular.ttc"}, face, "Noto Sans CJK");
+#endif
+    std::string noms;
+    for (const Secours& s : g_secours) noms += (noms.empty() ? "" : ", ") + s.nom;
+    logf("menu", "menu fallback fonts: %s", noms.empty() ? "none found" : noms.c_str());
+}
+
+// les polices de secours fondues dans la dernière police ajoutée à l'atlas
+void fondre_secours() {
+    for (Secours& s : g_secours) {
+        ImFontConfig cfg;
+        cfg.MergeMode = true;
+        cfg.FontNo = s.face;
+        cfg.FontDataOwnedByAtlas = false;   // g_secours les garde, pour chacune des polices du menu
+        snprintf(cfg.Name, sizeof cfg.Name, "%s", s.nom.c_str());
+        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(s.octets.data(), (int)s.octets.size(), 18.0f, &cfg);
+    }
+}
+
 ImFont* police_fichier(const std::string& chemin, const char* nom) {
     FILE* f = fopen(chemin.c_str(), "rb");
     if (!f) return nullptr;
@@ -429,9 +514,12 @@ ImFont* police_fichier(const std::string& chemin, const char* nom) {
     }
     ImFontConfig cfg;
     snprintf(cfg.Name, sizeof cfg.Name, "%s", nom);
-    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(octets, (int)taille, 18.0f, &cfg);
+    ImFont* police = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(octets, (int)taille, 18.0f, &cfg);
+    if (police) fondre_secours();
+    return police;
 }
 void charger_polices() {
+    charger_secours();
     ImFont* texte = nullptr;
     ImFont* gras = nullptr;
     const char* nom = "";
@@ -474,6 +562,7 @@ void charger_polices() {
 #endif
     if (!texte) {
         texte = ImGui::GetIO().Fonts->AddFontDefaultVector();
+        if (texte) fondre_secours();
         nom = "Dear ImGui's own font";
     }
     if (!gras) gras = texte;

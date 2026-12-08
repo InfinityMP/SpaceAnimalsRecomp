@@ -447,11 +447,6 @@ void apply(const std::string& key, const std::string& val, const char* src) {
                   k.c_str(), v.c_str());
     } else if (k == "mods") {   // greffons natifs (plugin.cpp) : lus au démarrage seulement
         g_settings.mods = v;
-    } else if (k == "network") {   // réseau réel ouvert par un greffon (plugin.cpp, net_enable)
-        bool b;
-        if (parse_bool(v, &b)) g_settings.network = b;
-        else if (lower(v) == "off" || lower(v) == "on") g_settings.network = lower(v) == "on";
-        else HLOG("cfg", "%s: network = '%s' invalid (on or off): ignored", src, v.c_str());
     } else if (k == "show_fps") {
         bool b;
         if (parse_bool(v, &b)) g_settings.show_fps = b;
@@ -724,7 +719,6 @@ void settings_init(int argc, char** argv) {
     if (const char* e = getenv("RECOMP_WINDOW")) apply("window_mode", e, "RECOMP_WINDOW");
     if (const char* e = getenv("RECOMP_LANGUAGE")) apply("language", e, "RECOMP_LANGUAGE");
     if (const char* e = getenv("RECOMP_VIBRATION")) apply("vibration", e, "RECOMP_VIBRATION");
-    if (const char* e = getenv("RECOMP_NETWORK")) apply("network", e, "RECOMP_NETWORK");
     if (const char* e = getenv("RECOMP_MEMORY_SAVER")) apply("memory_saver", e, "RECOMP_MEMORY_SAVER");
     if (getenv("RECOMP_EAGER_COMMIT")) apply("memory_saver", "false", "RECOMP_EAGER_COMMIT");   // ancien nom (essais)
     // section [performance] : les variables d'essai d'avant passent devant recomp.ini

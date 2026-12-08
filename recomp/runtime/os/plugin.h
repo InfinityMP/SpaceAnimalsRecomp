@@ -19,11 +19,6 @@ void plugin_filtrer_pad(int joueur, uint64_t* boutons, int32_t* lx, int32_t* ly,
 void plugin_image(CPUState* ctx, uint64_t image);
 // session_lock d'un greffon tenu (partie en ligne) : input.cpp coupe RECOMP_KEY_SCRIPT, RECOMP_INPUT_RECORD, AUTOPRESS
 bool plugin_session_verrouillee();
-// réseau réel ouvert au jeu par un greffon (net_enable) : bits SAR_NET_* (svc_bsd.cpp ; svc_account.cpp pour nifm)
-enum : uint32_t { RESEAU_SORTANT = 1, RESEAU_NIFM = 2 };
-uint32_t plugin_reseau();
-// adresse IPv4 de l'hôte vers l'extérieur, octets dans l'ordre du réseau (svc_bsd.cpp ; 127.0.0.1 sans réseau)
-uint32_t reseau_adresse_ipv4();
 // fin normale du jeu (fenêtre fermée, Quitter, ExitProcess de l'invité) : on_exit des greffons, une seule fois, 2 s au plus
 void plugin_fin();
 

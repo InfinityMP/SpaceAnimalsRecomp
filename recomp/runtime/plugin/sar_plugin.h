@@ -34,7 +34,9 @@
 // batches whose text changed). A hooked function costs one table lookup per call whether or not a plugin overrides it,
 // so a mod lists only what it needs; enabling or disabling a mod never requires a rebuild.
 //
-// The API is generic: it names no game service. What a plugin replaces is its own business.
+// The API is generic: it names no game service. What a plugin replaces is its own business. The runtime has no
+// network of its own (sockets stay inside the game, nifm reports no connection): a mod that goes online replaces the
+// SDK's nn::socket / nn::nifm functions with its own, on the host's sockets.
 #ifndef SAR_PLUGIN_H
 #define SAR_PLUGIN_H
 
@@ -82,14 +84,6 @@ typedef void (*SarPadFn)(SarPad *pad, void *user);
 typedef void (*SarExportFn)(const char *module, const char *name, uint64_t addr, void *user);
 // One function start the recompiler emitted (function_starts): every address override_address accepts.
 typedef void (*SarFunctionFn)(const char *module, uint64_t addr, int hooked, void *user);
-
-// SAR: what net_enable turns on (docs/PLUGIN-ABI.md, "Network").
-enum {
-    SAR_NET_OUTBOUND = 1,    // bsd:u / bsd:s sockets (TCP and UDP) and name lookups reach the real network through
-                             // the host's sockets (default: loopback TCP inside the game only, everything else
-                             // unreachable)
-    SAR_NET_NIFM_UP = 2,     // nifm: the network is available and connected, IPv4 configuration from the host
-};
 
 typedef struct SarPluginApi {
     uint32_t size;      // sizeof(SarPluginApi) of the runtime: a field is there when its offset is below size
@@ -178,11 +172,6 @@ typedef struct SarPluginApi {
     // present: the place where a plugin's own threads hand over work that calls guest code (call is allowed there).
     // Keep it short: the frame waits for it.
     int (*on_guest_frame)(void (*cb)(SarCpu *c, uint64_t frame, void *user), void *user);
-
-    // ---- SAR: the network, any time; returns the flags now on
-    // Turns on (on = 1) or off the runtime's real network for the game: SAR_NET_* flags. Off by default; the player's
-    // recomp.ini `network = off` refuses it (0 returned and logged). Sockets opened while it was off stay as they are.
-    uint32_t (*net_enable)(uint32_t flags, int on);
 
     // ---- SAR: the session lock, any time; returns the previous state
     // While locked (an online match, where every peer must step at the console's rate): RECOMP_KEY_SCRIPT and

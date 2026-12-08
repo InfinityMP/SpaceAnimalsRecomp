@@ -444,6 +444,12 @@ const Texte TEXTES[] = {
     {"ex_amovible", L"Support amovible", L"Removable drive"},
     {"ex_reseau", L"Lecteur réseau %ls", L"Network drive %ls"},
     {"ex_libre", L"%ls libres", L"%ls free"},
+    // tailles des fichiers : unités et séparateur décimal de la langue
+    {"ex_u_o", L"%lld o", L"%lld B"},
+    {"ex_u_ko", L"%lld ko", L"%lld KB"},
+    {"ex_u_mo", L"%.1f Mo", L"%.1f MB"},
+    {"ex_u_go", L"%.1f Go", L"%.1f GB"},
+    {"ex_decimale", L",", L"."},
     {"ex_a_ouvrir", L"Ouvrir", L"Open"},
     {"ex_a_retour", L"Retour", L"Back"},
     {"ex_a_lieux", L"Lieux", L"Places"},

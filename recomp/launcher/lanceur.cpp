@@ -2590,12 +2590,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (greffons::saisie() && cp && (cp >= 0x20 || cp == 8)) greffons::caractere(cp);
         return 0;
     }
-    case WM_MOUSEWHEEL:
-        greffons::molette(0, 0, GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA);
-        return 0;
-    case WM_MOUSEWHEEL:   // explorateur : la colonne sous la souris défile (3 lignes par cran)
+    case WM_MOUSEWHEEL:   // explorateur : la colonne sous la souris défile (3 lignes par cran) ; sinon les mods
         if (ex::g_ex.ouvert && !g.question.active)
             ex::defiler(-(float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA * 84.f, g.sx >= 0 && g.sx < 330 + 210);
+        else greffons::molette(0, 0, GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA);
         return 0;
     case WM_SYSKEYUP:
     case WM_KEYUP:   // attente d'une touche : une touche modificatrice relâchée sans autre touche est donnée seule

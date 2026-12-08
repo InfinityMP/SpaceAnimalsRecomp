@@ -2658,6 +2658,8 @@ void boite_langues() {
         }
         zone(D2D1::RectF(bx, by, bx + cw, by + ch), z);
     }
+}
+
 // ---- explorateur de fichiers (explorateur.h) : un tiroir à droite, par-dessus l'accueil et les pages ; seules ses
 // zones restent cliquables. Repère : la fenêtre logique de 1000 × 600.
 namespace exd {

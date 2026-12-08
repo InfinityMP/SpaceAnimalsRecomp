@@ -542,13 +542,14 @@ bool avant_naturel(const std::string& x, const std::string& y) {
 std::wstring taille_texte(long long o) {
     if (o < 0) return L"";
     wchar_t b[32];
-    const bool fr = g.langue == Langue::Fr;
-    if (o < 1000) swprintf(b, 32, fr ? L"%lld o" : L"%lld B", o);
-    else if (o < 1000000) swprintf(b, 32, fr ? L"%lld ko" : L"%lld KB", (o + 999) / 1000);
-    else if (o < 1000000000) swprintf(b, 32, fr ? L"%.1f Mo" : L"%.1f MB", o / 1e6);
-    else swprintf(b, 32, fr ? L"%.1f Go" : L"%.1f GB", o / 1e9);
+    // unités et séparateur décimal de la langue du launcher (textes.cpp, ex_u_*, ex_decimale)
+    if (o < 1000) swprintf(b, 32, T("ex_u_o"), o);
+    else if (o < 1000000) swprintf(b, 32, T("ex_u_ko"), (o + 999) / 1000);
+    else if (o < 1000000000) swprintf(b, 32, T("ex_u_mo"), o / 1e6);
+    else swprintf(b, 32, T("ex_u_go"), o / 1e9);
     std::wstring r = b;
-    if (fr) std::replace(r.begin(), r.end(), L'.', L',');
+    const wchar_t* dec = T("ex_decimale");
+    if (dec[0] && dec[0] != L'.') std::replace(r.begin(), r.end(), L'.', dec[0]);
     return r;
 }
 std::wstring date_texte(long long mtime) {

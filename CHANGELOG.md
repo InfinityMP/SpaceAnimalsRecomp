@@ -10,7 +10,8 @@ merged there since 1.2.0. Thanks to elephantmetropolis for the Linux, frame-rate
   API (settings, log, input, the game's clock). It is documented in `docs/PLUGIN-ABI.md` and
   `recomp/runtime/plugin/sar_plugin.h`.
 - **Mods in the menus** (#110, #116, #121): a mod can add its own options page, tabs, popups, tooltips and
-  notifications to the in-game menu (F1) and to the launcher's start screen. A notification can be answered during
+  notifications to the in-game menu (F1) and to the launcher's start screen. A popup can have columns side by
+  side, with images and a drawn background. A notification can be answered during
   play by holding A (a ring fills), or dismissed with B, without opening the menu. While the menu is open, Y and X
   open a mod's shortcuts.
 - **Mods page in the launcher** (#111): install a mod from its `.zip`, turn it on or off, or remove it. Mods are

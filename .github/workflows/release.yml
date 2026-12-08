@@ -28,7 +28,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tag matches recomp/VERSION
         if: startsWith(github.ref, 'refs/tags/')
@@ -37,7 +37,7 @@ jobs:
           v="$(tr -d '\r\n' < recomp/VERSION)"
           [ "${GITHUB_REF_NAME}" = "v$v" ] || { echo "tag ${GITHUB_REF_NAME} but recomp/VERSION is $v"; exit 1; }
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
@@ -70,7 +70,7 @@ jobs:
       - name: Package
         run: python -X utf8 recomp/launcher/paquet.py out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tag matches recomp/VERSION
         if: startsWith(github.ref, 'refs/tags/')
@@ -100,7 +100,7 @@ jobs:
       # the Steam Runtime "sniper" SDK + SDL3 (sysroot_linux.py): ~1.2 GB of pinned downloads, so kept between runs
       - name: Restore the system root
         id: sysroot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/sysroot
           key: sysroot-${{ hashFiles('recomp/launcher/sysroot_linux.py') }}
@@ -120,7 +120,7 @@ jobs:
       - name: .deb
         run: python3 recomp/launcher/paquet_deb.py out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: |
@@ -136,9 +136,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

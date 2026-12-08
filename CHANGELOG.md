@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2 — Tool setup on older Linux Pythons
+
+- Fixed: on Linux, setting up the build tools failed with `TarFile.extract() got an unexpected keyword argument
+  'filter'` when it ran with a Python older than 3.11.4 (Debian 12 ships 3.11.2). The archives are now unpacked
+  with the same checks by hand on those versions. On every version, a link in an archive that would point outside
+  the tools folder, or a device file, is refused.
+- For contributors: `construire.py` no longer crashes when the compiler's messages hold non-ASCII text on Windows.
+
 ## 1.2.1 — Mods, 25 languages, a file explorer for controllers
 
 Published on the anarqz fork. It gathers the pull requests open on the official repository and the contributions

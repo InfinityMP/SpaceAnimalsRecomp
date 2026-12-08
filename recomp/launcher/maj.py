@@ -22,7 +22,8 @@ import time
 import urllib.request
 import zipfile
 
-DEPOT = "SerenityG4K/SpaceAnimalsRecomp"
+# les releases du fork anarqz (1.2.1) : le dépôt officiel ne publie pas ces changements pour l'instant
+DEPOT = "anarqz/SpaceAnimalsRecomp"
 API = f"https://api.github.com/repos/{DEPOT}/releases/latest"
 TELECHARGEMENTS = f"https://github.com/{DEPOT}/releases/download/"
 AGENT = "SpaceAnimalsRecomp-launcher"

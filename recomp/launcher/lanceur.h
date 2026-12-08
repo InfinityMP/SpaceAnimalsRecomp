@@ -61,7 +61,7 @@ constexpr float LARGEUR = 1000.f, HAUTEUR = 600.f;   // taille logique de la fen
 constexpr float ECHELLE = 1.2f;
 constexpr const wchar_t* VERSION = L"1.2.1";            // si recomp/VERSION est absent
 constexpr const wchar_t* NOM = L"StarFox Remake [recompiled]";
-constexpr const wchar_t* DEPOT = L"SerenityG4K/SpaceAnimalsRecomp";   // releases GitHub (mises à jour)
+constexpr const wchar_t* DEPOT = L"anarqz/SpaceAnimalsRecomp";   // releases GitHub (mises à jour) : le fork, depuis la 1.2.1
 
 // Greffon : la page d'un mod (greffons.h)
 enum class Page { Aucune, Reglages, Controles, Construction, Graphismes, Mods, Greffon };

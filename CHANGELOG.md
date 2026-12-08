@@ -31,9 +31,11 @@ merged there since 1.2.0. Thanks to elephantmetropolis for the Linux, frame-rate
 - Fixed (#117): on Linux under X11 or Xwayland with NVIDIA's driver, the launcher closed a second after it started.
 - **Input recorder** (contributed by elephantmetropolis, #91): `RECOMP_INPUT_RECORD` writes what you press as a
   `RECOMP_KEY_SCRIPT`, for bug reports.
-- **Installing:** the launcher's built-in update follows the official releases, so it won't offer this one. Install
-  the full package (Windows) or the AppImage / `.deb` (Linux) and build the game from your copy, as for a new
-  install. Your saves are kept: on Windows they're in `%APPDATA%\SpaceAnimalsRecomp\save`, shared by every install.
+- **Updates now come from this fork:** from 1.2.1 on, the launcher looks for new versions in the anarqz fork's
+  releases. A 1.2.0 launcher still looks at the official repository, so it won't offer this one: install the full
+  package (Windows) or the AppImage / `.deb` (Linux) once, and build the game from your copy as for a new install.
+  Your saves are kept: on Windows they're in `%APPDATA%\SpaceAnimalsRecomp\save`, shared by every install. Later
+  versions then arrive through the launcher's update as before.
 
 ## 1.2.0 — Linux, mouse mode, in-game menu, smoother loading
 

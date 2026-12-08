@@ -71,7 +71,7 @@ RECOMP = os.path.dirname(ICI)
 PROJET = os.path.dirname(RECOMP)
 LANCEUR = os.path.join(RECOMP, "launcher")
 FULL = os.path.join(RECOMP, "build", "full")
-DEPOT_GITHUB = "SerenityG4K/SpaceAnimalsRecomp"
+DEPOT_GITHUB = "anarqz/SpaceAnimalsRecomp"   # releases (maj.py)
 NOM = "SpaceAnimalsRecomp"
 RAPIDES = ["versions", "python", "runtime", "sauvegardes", "launcher", "desinstaller", "rapport", "deplacement", "depot",
            "paquet", "outils", "maj", "precompile", "deplace"]

@@ -1047,6 +1047,71 @@ bool clic_notification(float x, float y) {
     return false;
 }
 
+// ---- raccourcis : les éléments SHORTCUT de l'accueil du launcher, dans la barre des invites du menu (sar_ui.h)
+std::vector<Raccourci> raccourcis() {
+    if (modal() || g_saisie) return {};
+    std::vector<AccueilR> v;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        for (auto& [k, e] : g_accueil)
+            if (e.genre == SAR_UI_HOME_SHORTCUT && !(e.drapeaux & SAR_UI_HIDDEN) && plugin_actif(e.g) && !g_gr[e.g].panne)
+                v.push_back(e);
+    }
+    std::stable_sort(v.begin(), v.end(), [](const AccueilR& a, const AccueilR& b) {   // l'ordre de l'accueil
+        return a.ordre != b.ordre ? a.ordre < b.ordre : a.seq < b.seq;
+    });
+    std::vector<Raccourci> r;
+    bool pris_y = false, pris_x = false;
+    for (const AccueilR& e : v) {
+        Raccourci q;
+        q.g = e.g;
+        q.id = e.id;
+        q.titre = titre_de(e.g, e.titre, e.titre_cle);
+        if (e.badge > 99) q.titre += " (99+)";
+        else if (e.badge > 0) q.titre += " (" + std::to_string(e.badge) + ")";
+        else if (e.badge < 0) q.titre += " \xE2\x80\xA2";   // le point
+        q.actif = !(e.drapeaux & SAR_UI_DISABLED);
+        bool* pris = e.bouton == SAR_UI_BUTTON_Y ? &pris_y : e.bouton == SAR_UI_BUTTON_X ? &pris_x : nullptr;
+        if (pris) {   // le premier dans l'ordre a le bouton ; les autres, le clic seulement
+            q.bouton = *pris ? SAR_UI_BUTTON_NONE : e.bouton;
+            *pris = true;
+        }
+        r.push_back(std::move(q));
+    }
+    return r;
+}
+bool raccourci(uint32_t bouton) {
+    if (bouton == SAR_UI_BUTTON_NONE) return false;
+    for (const Raccourci& r : raccourcis())
+        if (r.bouton == bouton) return activer_raccourci(r.g, r.id);
+    return false;
+}
+bool activer_raccourci(int g, const std::string& id) {
+    if (modal() || g_saisie) return false;
+    AccueilR e;
+    uint32_t present = SAR_UI_PRESENT_PAGE;
+    bool page = false;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        const auto it = g_accueil.find({g, id});
+        if (it == g_accueil.end() || it->second.genre != SAR_UI_HOME_SHORTCUT) return false;
+        e = it->second;
+        if (!e.page.empty() && e.page.compare(0, 5, "core:") != 0) {
+            const auto p = g_gr[g].pages.find(e.page);
+            if (p != g_gr[g].pages.end()) page = true, present = p->second.present;
+        }
+    }
+    if (e.drapeaux & SAR_UI_DISABLED) return true;
+    if (e.page == "core:mods") ouvrir_onglet(-1);
+    if (page) {   // par-dessus le menu : un tiroir à droite ; une page qui n'est pas un tiroir, en fenêtre surgissante
+        g_surg = std::make_unique<Surface>(surface_page(g, e.page));
+        g_surg->present = present == SAR_UI_PRESENT_DRAWER ? SAR_UI_PRESENT_DRAWER : SAR_UI_PRESENT_POPUP;
+        g_surg_seule = false;
+    }
+    if (e.activer) sous_garde(g, "shortcut activate", [&] { e.activer(e.user); });
+    return true;
+}
+
 }  // namespace mods
 }  // namespace menu
 }  // namespace hos

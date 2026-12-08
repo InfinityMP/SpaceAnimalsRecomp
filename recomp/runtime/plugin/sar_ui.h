@@ -315,8 +315,13 @@ enum { SAR_UI_BUTTON_NONE = 0, SAR_UI_BUTTON_Y = 1, SAR_UI_BUTTON_X = 2 };
 // click or a tap on the hint, activates it as any home item. The runtime uses neither Y nor X on its home screen.
 // Of two shortcuts with the same button the first in order has it; the other is shown without a glyph and is
 // activated only by a click or a tap. button NONE: the same, a hint for the pointer only. DISABLED: shown, not
-// activated. A shortcut needs a title (or title_key); its icon, subtitle and tone are not shown. The in-game overlay
-// has no home screen: it shows no home item.
+// activated. A shortcut needs a title (or title_key); its icon, subtitle and tone are not shown.
+// The in-game overlay has no home screen and shows no DOCK, CARD or SIDEBAR item. It shows the SHORTCUT items in the
+// same way (added within version 1, later: a runtime from before shows none), in its bottom hint bar while it is open,
+// at the left of its own hints, the badge as a count after the title ("Friends (3)"). Y (F on a keyboard) or X, a
+// click or a tap activates one while nothing is over the overlay (drawer, popup, question, text entry); a button the
+// player gave to OK or Back keeps that role there and reaches no shortcut. The page opens over the overlay: a DRAWER
+// page as the drawer at the right, any other page as a POPUP; "core:mods" shows the overlay's Mods tab.
 typedef struct SarUiHomeItem {
     uint32_t size, kind;        // SAR_UI_HOME_*
     const char *id, *title, *subtitle;

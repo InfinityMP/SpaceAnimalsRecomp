@@ -91,7 +91,7 @@ typedef struct SarPluginApi {
     uint32_t version;   // SAR_PLUGIN_API_VERSION of the runtime
 
     // ---- who and where
-    const char *port_version;   // SpaceAnimalsRecomp's version (recomp/VERSION), "1.2.0"
+    const char *port_version;   // SpaceAnimalsRecomp's version (recomp/VERSION), "1.2.1"
     const char *game_version;   // the game's display version, "2.0.0": pick your address table by it
     const char *game_id;        // SHA-256 of main as the copy's index gives it (hex): another build may move addresses
     const char *mod_dir;        // this plugin's mod folder (mods/<mod>), for its own files and libraries

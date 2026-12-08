@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.2.1 — Mods, 25 languages, a file explorer for controllers
+
+Published on the anarqz fork. It gathers the pull requests open on the official repository and the contributions
+merged there since 1.2.0. Thanks to elephantmetropolis for the Linux, frame-rate and input-recorder work!
+
+- **Mods with native code** (#107): a mod in `mods/<name>/` can ship a plugin (a `.dll` on Windows, a `.so` on Linux)
+  that the game loads at start. Plugins can replace game functions and chain to the original, and they get a small
+  API (settings, log, input, the game's clock). It is documented in `docs/PLUGIN-ABI.md` and
+  `recomp/runtime/plugin/sar_plugin.h`.
+- **Mods in the menus** (#110, #116, #121): a mod can add its own options page, tabs, popups, tooltips and
+  notifications to the in-game menu (F1) and to the launcher's start screen. A notification can be answered during
+  play by holding A (a ring fills), or dismissed with B, without opening the menu. While the menu is open, Y and X
+  open a mod's shortcuts.
+- **Mods page in the launcher** (#111): install a mod from its `.zip`, turn it on or off, or remove it. Mods are
+  off until you turn them on. A mod that hooks game functions asks for a rebuild when it's installed or removed
+  (only the code around those functions is recompiled).
+- **25 languages** (#119, #120, #121): the launcher and the in-game menu are translated into Arabic, Basque,
+  Catalan, Chinese (simplified and traditional), Dutch, English, French, Galician, German, Hindi, Indonesian, Italian,
+  Japanese, Korean, Polish, Portuguese (Brazil and Portugal), Russian, Spanish (Spain and Latin America), Thai,
+  Turkish, Ukrainian and Vietnamese. The launcher has a language picker, and the in-game menu follows it. Arabic is
+  written right to left, and the menu draws Arabic, Devanagari, Thai and CJK text with fonts that have them.
+- **File explorer** (#118): choosing your game copy, the FSR 4 library (Linux) or a folder to move the game to now
+  opens the launcher's own explorer, drawn in its style and usable with a mouse, touch, a keyboard or a controller.
+  It lists your Steam libraries, drives and SD cards, and works in Steam's Gaming Mode, which has no file manager.
+- **144 and 165 fps** (contributed by elephantmetropolis, #80): two more frame-rate options.
+- **Linux** (contributed by elephantmetropolis): FSR 4 with a library you supply, using FP8 on RDNA 4 cards (#78);
+  faster memory comparisons and fewer frame-rate dips at 165 Hz (#87); smoother texture streaming with
+  `memory_saver = false` (#86, issue #67); bug reports hide old game copies, other accounts and other disks (#93).
+- Fixed (#117): on Linux under X11 or Xwayland with NVIDIA's driver, the launcher closed a second after it started.
+- **Input recorder** (contributed by elephantmetropolis, #91): `RECOMP_INPUT_RECORD` writes what you press as a
+  `RECOMP_KEY_SCRIPT`, for bug reports.
+- **Installing:** the launcher's built-in update follows the official releases, so it won't offer this one. Install
+  the full package (Windows) or the AppImage / `.deb` (Linux) and build the game from your copy, as for a new
+  install. Your saves are kept: on Windows they're in `%APPDATA%\SpaceAnimalsRecomp\save`, shared by every install.
+
 ## 1.2.0 — Linux, mouse mode, in-game menu, smoother loading
 
 A big one, and most of it comes from contributors: thanks to Elenedeath, sKuhLight and razzamatazm!

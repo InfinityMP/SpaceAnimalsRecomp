@@ -15,10 +15,6 @@
 #ifndef PROBE_SECOND
 #define PROBE_SECOND 0
 #endif
-// PROBE_NET=0 : sans net_enable (le jeu reste hors ligne)
-#ifndef PROBE_NET
-#define PROBE_NET 1
-#endif
 #ifndef PROBE_REFUSE
 #define PROBE_REFUSE 0
 #endif
@@ -108,8 +104,7 @@ SAR_PLUGIN_EXPORT int sar_plugin_init(const SarPluginApi *a, uint32_t version, c
         a->setting_get("runs", v, sizeof v);
         snprintf(v, sizeof v, "%ld", strtol(v, NULL, 10) + 1);
         a->setting_set("runs", v);
-        a->log("net_enable(outbound|nifm) -> 0x%x; session_lock(1) -> %d, (0) -> %d",
-               PROBE_NET ? a->net_enable(SAR_NET_OUTBOUND | SAR_NET_NIFM_UP, 1) : 0u, a->session_lock(1), a->session_lock(0));
+        a->log("session_lock(1) -> %d, (0) -> %d", a->session_lock(1), a->session_lock(0));
         a->log("cfg_get(RECOMP_REFRESH or refresh_rate): %s; extension(ui, 1): %p",
                a->cfg_get("RECOMP_REFRESH_RATE") ? a->cfg_get("RECOMP_REFRESH_RATE") : "(unset)",
                a->extension("ui", 1));

@@ -499,22 +499,7 @@ int api_on_guest_frame(void (*cb)(SarCpu*, uint64_t, void*), void* user) {
     g_images.push_back({g_courant, cb, user});
     return 1;
 }
-std::atomic<uint32_t> g_reseau{0};
 std::atomic<bool> g_session{false};
-uint32_t api_net_enable(uint32_t flags, int on) {
-    flags &= SAR_NET_OUTBOUND | SAR_NET_NIFM_UP;
-    if (on && !settings().network) {
-        static std::atomic<bool> dit{false};
-        if (!dit.exchange(true)) HLOG("mod", "net_enable refused: network = off in %s", settings().file.c_str());
-        return g_reseau.load();
-    }
-    const uint32_t avant = on ? g_reseau.fetch_or(flags) : g_reseau.fetch_and(~flags);
-    const uint32_t apres = on ? avant | flags : avant & ~flags;
-    if (apres != avant)
-        HLOG("mod", "network for the game: outbound %s, nifm %s", apres & SAR_NET_OUTBOUND ? "on" : "off",
-             apres & SAR_NET_NIFM_UP ? "connected" : "offline");
-    return apres;
-}
 int api_session_lock(int locked) {
     const bool avant = g_session.exchange(locked != 0);
     if (avant != (locked != 0)) {
@@ -657,7 +642,6 @@ void remplir_api(int i, const std::string& version) {
     a.function_starts = api_function_starts;
     a.input_filter = api_input_filter;
     a.on_guest_frame = api_on_guest_frame;
-    a.net_enable = api_net_enable;
     a.session_lock = api_session_lock;
     a.extension = kPropres[(size_t)i].extension;   // « ui » (ui_mods.cpp)
 }
@@ -883,7 +867,6 @@ std::string plugin_dossier_donnees(int g) {
 const char* plugin_version_port() { return g_n ? g_greffons[0].api.port_version : ""; }
 
 bool plugin_session_verrouillee() { return g_session.load(std::memory_order_relaxed); }
-uint32_t plugin_reseau() { return g_reseau.load(std::memory_order_relaxed); }
 
 void plugin_fin() {
     static std::atomic<bool> fait{false};

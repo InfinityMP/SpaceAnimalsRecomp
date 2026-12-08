@@ -136,6 +136,18 @@ IDWriteTextLayout* mise(const std::wstring& s, Fmt f, float largeur = 2000.f, fl
     IDWriteTextLayout* l = nullptr;
     if (FAILED(g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), g_fmt[f], largeur, 1000.f, &l))) return nullptr;
     if (lignes) l->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+#ifdef _WIN32
+    // arabe : DirectWrite ne devine pas le sens du paragraphe (Pango, sous Linux, si) ; sans lui une ligne mêlant
+    // arabe, mots latins et nombres est rangée de gauche à droite (ponctuation et « Star Fox » du mauvais côté).
+    // De droite à gauche, l'alignement « fin » est le bord gauche : le texte reste où le launcher le place.
+    for (const wchar_t c : s)
+        if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0xFB50 && c <= 0xFDFF) ||
+            (c >= 0xFE70 && c <= 0xFEFF)) {
+            l->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+            l->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+            break;
+        }
+#endif
     if (espace != 0.f) {
         IDWriteTextLayout1* l1 = nullptr;
         if (SUCCEEDED(l->QueryInterface(__uuidof(IDWriteTextLayout1), (void**)&l1))) {

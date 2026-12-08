@@ -1,0 +1,177 @@
+# Release packages, built from source on GitHub's runners.
+#
+# - Pushing a tag v<version> (it must match recomp/VERSION) builds the Windows zips, the AppImage and the .deb, then
+#   attaches them with SHA256SUMS.txt to a DRAFT release for that tag. Publishing stays a manual click: the launcher's
+#   updater only sees published releases.
+# - Run it by hand (Actions > Release > Run workflow) to build the packages as run artifacts only, without touching
+#   releases: that is how to test a change to the packaging.
+#
+# Nothing from the game is built or shipped here: players recompile it from their own copy. The launcher's background
+# clips (gameplay recorded by SerenityG4K, shipped with the packages at his request) are not in the repository: they
+# come from the official 1.2.0 update zip, checked against its SHA-256.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CLIPS_URL: https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases/download/v1.2.0/SpaceAnimalsRecomp-1.2.0-update.zip
+  CLIPS_SHA256: 3029c794cb60046c6398b52f693628db3558a396c690d66786eac9f9e8070b71
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches recomp/VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          v="$(tr -d '\r\n' < recomp/VERSION)"
+          [ "${GITHUB_REF_NAME}" = "v$v" ] || { echo "tag ${GITHUB_REF_NAME} but recomp/VERSION is $v"; exit 1; }
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build tools (recomp/outils, pinned downloads)
+        run: python -X utf8 recomp/launcher/outils.py
+
+      - name: Background clips
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP clips.zip
+          Invoke-WebRequest -Uri $env:CLIPS_URL -OutFile $zip
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:CLIPS_SHA256) { throw "clips.zip: sha256 $h" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [IO.Compression.ZipFile]::OpenRead($zip)
+          New-Item -ItemType Directory -Force recomp/launcher/extraits | Out-Null
+          foreach ($e in $z.Entries) {
+            if ($e.FullName -match '/recomp/launcher/extraits/(extrait_\d+\.mp4)$') {
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e, "recomp/launcher/extraits/$($Matches[1])", $true)
+            }
+          }
+          $z.Dispose()
+          $n = (Get-ChildItem recomp/launcher/extraits/extrait_*.mp4).Count
+          if ($n -lt 1) { throw "no clip in clips.zip" }
+          "$n clips"
+
+      - name: Launcher
+        run: python -X utf8 recomp/launcher/construire.py
+
+      - name: Package
+        run: python -X utf8 recomp/launcher/paquet.py out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            out/*-windows.zip
+            out/*-update.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches recomp/VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v="$(tr -d '\r\n' < recomp/VERSION)"
+          [ "${GITHUB_REF_NAME}" = "v$v" ] || { echo "tag ${GITHUB_REF_NAME} but recomp/VERSION is $v"; exit 1; }
+
+      - name: Build packages (clang >= 16, lld, ffmpeg for the clips)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build pkg-config ffmpeg dpkg-dev
+          clang++ --version
+
+      # the Steam Runtime "sniper" SDK + SDL3 (sysroot_linux.py): ~1.2 GB of pinned downloads, so kept between runs
+      - name: Restore the system root
+        id: sysroot
+        uses: actions/cache@v4
+        with:
+          path: ~/sysroot
+          key: sysroot-${{ hashFiles('recomp/launcher/sysroot_linux.py') }}
+
+      - name: System root
+        if: steps.sysroot.outputs.cache-hit != 'true'
+        run: python3 recomp/launcher/sysroot_linux.py ~/sysroot --cache "$RUNNER_TEMP/sysroot-cache"
+
+      - name: Background clips
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/clips.zip" "$CLIPS_URL"
+          echo "$CLIPS_SHA256  $RUNNER_TEMP/clips.zip" | sha256sum -c -
+
+      - name: AppImage
+        run: python3 recomp/launcher/paquet_linux.py out --sysroot ~/sysroot --extraits "$RUNNER_TEMP/clips.zip" --garder
+
+      - name: .deb
+        run: python3 recomp/launcher/paquet_deb.py out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            out/*.AppImage
+            out/*.deb
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum -- *.zip *.AppImage *.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Notes (this version's CHANGELOG entry)
+        run: |
+          v="$(tr -d '\r\n' < recomp/VERSION)"
+          awk -v h="## $v" 'index($0, h) == 1 { f = 1; next } /^## / { if (f) exit } f' CHANGELOG.md > notes.md
+          title="$(grep -m1 "^## $v" CHANGELOG.md | sed 's/^## //')"
+          echo "TITLE=${title:-$v}" >> "$GITHUB_ENV"
+          cat >> notes.md <<EOF
+
+          ## Downloads
+
+          - **Windows:** \`SpaceAnimalsRecomp-$v-windows.zip\` (full package, tools included). \`SpaceAnimalsRecomp-$v-update.zip\` is what the launcher downloads to update.
+          - **Linux:** the \`.AppImage\` (any distribution, Steam Deck included) or the \`.deb\` (Debian, Ubuntu and derivatives).
+          - \`SHA256SUMS.txt\`: checksums of every file.
+
+          No game files are included: you need your own copy of Star Fox.
+          EOF
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$TITLE" --notes-file notes.md dist/*
+          fi

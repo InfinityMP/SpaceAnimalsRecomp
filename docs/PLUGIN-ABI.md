@@ -118,22 +118,21 @@ plugin design extends it:
 
 ## Network
 
-Without a plugin `svc_bsd.cpp` stays offline by design: sockets exist, loopback TCP between the game's own sockets
-works, any other destination is unreachable, and nifm reports no network. A plugin opens the network at run time:
+The runtime has no network and this API adds none: `svc_bsd.cpp` keeps the game offline (sockets exist, loopback TCP
+between the game's own sockets works, any other destination is unreachable) and nifm reports no connection. Going
+online is entirely the mod's work, done with the generic entries above, as MKWMP does on mkw-recomp:
 
-- `net_enable(SAR_NET_OUTBOUND, 1)`: a game socket gets a host socket (Winsock / POSIX) the first time it leaves the
-  game: a TCP connect to an address where no game socket listens (127.0.0.1 included, so a local server outside the
-  game works), a UDP bind or sendto. Send/recv, sendto/recvfrom, poll (host sockets and the game's eventfds in one
-  call), non-blocking mode (fcntl, FIONBIO), SO_ERROR, getsockname/getpeername, shutdown and the common socket options
-  follow; errors map to the FreeBSD errno values. TCP listen stays the in-game loopback. sfdnsres GetAddrInfoRequest
-  (6) and its WithOptions form (12) resolve through the host. IPv4 only.
-- `net_enable(SAR_NET_NIFM_UP, 1)`: nifm reports a connected network (requests accepted, wired, the host's outbound
-  IPv4 address with a /24 mask).
-- recomp.ini `network = off` (`[game]`, the player's choice; on by default) refuses `net_enable`: the call returns 0
-  and the plugin can tell the player.
+- `override_symbol` on the SDK's nn::socket functions (or their `nnsocket*` C forms) and nn::nifm: the mod answers
+  them from its own library, on the host's sockets. `main` reaches them through the PLT, so no hooks file is needed
+  for its callers; an sdk-internal caller (nn::ssl calling nn::socket) needs the callee in the mod's hooks.txt.
+- nn::account, nn::friends, nn::nsd, nn::ssl the same way (a signed-in account, the lobby's address, its CA).
+- A game or SDK function the recompiled code cannot run as is (an instruction the recompiler does not translate,
+  for instance) can be replaced whole with `override_address` and the address in hooks.txt.
+- A runtime replacement the mod must correct is chained, not patched: `override_symbol` on the same name, then
+  `stock(name)` or `call_original` for the cases it leaves alone.
 
-nn::account, nn::friends, nn::nsd, nn::ssl stay offline in the runtime: the mod decides what they answer through
-overrides (a signed-in account, its lobby's address, its CA), exactly as MKWMP does.
+Memory a plugin hands to the runtime's services as a guest buffer must be guest memory (the game's heap or room on
+the guest stack): an IPC buffer descriptor holds 39 bits of address.
 
 ## Input and the session lock
 
@@ -165,7 +164,7 @@ launcher. Drawing goes into `menu_vk.cpp`'s frame, under the menu. As an extensi
 | `hacks_lock` | `session_lock` |
 | `input_filter` | same |
 | overlay, settings tab, mod page | extension "ui" (next) |
-| sockets reaching the internet | `net_enable` (runtime), or override nn::socket |
+| sockets reaching the internet | override nn::socket / nn::nifm (the runtime stays offline) |
 | symbol import for Ghidra | `guest_exports`, `function_starts`; `RECOMP_DUMP_SYMBOLS=<file>` writes both as text at startup |
 
 ## Status
@@ -178,12 +177,12 @@ Version 1, this document's first implementation:
 - `host_main.cpp`: plugins load after the HLE inits, before `rt_dispatch_finalize()`. `on_exit` runs from the window
   close, the menu's Quit and the guest's ExitProcess: once, 2 s at most.
 - `fullbuild.py`, `preparer.py`: mods' hooks.txt, `hooks_built.txt`.
-- `settings.cpp`: `mods =`, `network =`. `svc_hid.cpp`: the input filter. `hle_gfx.cpp`: `on_guest_frame`.
-  `input.cpp`: the session lock. `svc_bsd.cpp`, `svc_account.cpp` (nifm): `net_enable`.
+- `settings.cpp`: `mods =`. `svc_hid.cpp`: the input filter. `hle_gfx.cpp`: `on_guest_frame`.
+  `input.cpp`: the session lock.
 - `cfg_get("RECOMP_LOG_PATH")`, `cfg_get("RECOMP_SAVE_DIR")` for a mod's bug report.
 - `tools/plugin/probe_plugin.c`: a test plugin that touches every entry and logs what it sees (build lines at its top).
 
 Next, in separate changes: extension "ui" (overlay, popups, tooltips, toasts, a settings page per mod in the in-game
-menu), the launcher's Mods page (install from a zip, enable, options, the rebuild prompt), and a second instance on
-one PC for local multiplayer tests. The game-specific work (NPLN redirection, which addresses to hook) is the mod's,
+menu) and the launcher's Mods page (install from a zip, enable, options, the rebuild prompt). The game-specific work
+(the network, NPLN redirection, which addresses to hook) is the mod's,
 in its own repository.

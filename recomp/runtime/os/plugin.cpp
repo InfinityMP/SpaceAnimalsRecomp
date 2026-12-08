@@ -266,23 +266,33 @@ void reglages_lire_fichier(Greffon& g) {
     }
     fclose(f);
 }
-int reglage_lire(int i, const char* k, char* out, size_t cap) {
-    if (i < 0 || i >= g_n || !k) return 0;
-    Greffon& g = g_greffons[i];
-    std::lock_guard<std::mutex> lk(g.reglages_mx);
-    reglages_lire_fichier(g);
-    auto it = g.reglages.find(k);
-    if (it == g.reglages.end()) return 0;
-    if (out && cap) snprintf(out, cap, "%s", it->second.c_str());
+// La clé, la valeur et le tampon du greffon sont lus et écrits hors du verrou : appelés pendant un rappel sous garde
+// (ui_mods.cpp), une faute sur l'un d'eux ne laisse pas le verrou pris.
+int reglage_lire(int i, const char* k_, char* out, size_t cap) {
+    if (i < 0 || i >= g_n || !k_) return 0;
+    const std::string k = k_;
+    std::string v;
+    {
+        Greffon& g = g_greffons[i];
+        std::lock_guard<std::mutex> lk(g.reglages_mx);
+        reglages_lire_fichier(g);
+        auto it = g.reglages.find(k);
+        if (it == g.reglages.end()) return 0;
+        v = it->second;
+    }
+    if (out && cap) snprintf(out, cap, "%s", v.c_str());
     return 1;
 }
-int reglage_ecrire(int i, const char* k, const char* v) {
-    if (i < 0 || i >= g_n || !k || !*k || strpbrk(k, "=\r\n") || (v && strpbrk(v, "\r\n"))) return 0;
+int reglage_ecrire(int i, const char* k_, const char* v_) {
+    if (i < 0 || i >= g_n || !k_ || !*k_ || strpbrk(k_, "=\r\n") || (v_ && strpbrk(v_, "\r\n"))) return 0;
+    const std::string k = trim(k_);
+    const bool efface = !v_;
+    const std::string v = v_ ? trim(v_) : "";
     Greffon& g = g_greffons[i];
     std::lock_guard<std::mutex> lk(g.reglages_mx);
     reglages_lire_fichier(g);
-    if (v) g.reglages[trim(k)] = trim(v);
-    else g.reglages.erase(trim(k));
+    if (!efface) g.reglages[k] = v;
+    else g.reglages.erase(k);
     // écrit à côté puis mis en place d'un seul coup : un arrêt brutal laisse l'ancien fichier ou le nouveau
     const std::string f = fichier_reglages(g), part = f + ".part";
     FILE* w = fopen(part.c_str(), "wb");

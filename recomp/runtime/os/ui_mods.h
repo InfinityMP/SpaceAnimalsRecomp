@@ -46,6 +46,9 @@ int nb_onglets();
 std::string titre_onglet(int k);
 int badge_onglet(int k);
 void ouvrir_onglet(int k);          // l'onglet prend la main : sa page à la racine, la pile des pages vidée
+// l'onglet ouvert (-1 Mods) : sa place change quand un onglet avant lui est retiré, et il revient à Mods quand c'est
+// lui (retiré, greffon en panne) ; le menu le relit à chaque image
+int onglet_ouvert();
 // une entrée dans l'onglet ouvert ; faux : Retour à la racine (le menu passe à la suite : fermer)
 bool agir(Act a);
 // le contenu de l'onglet ouvert dans [a, b] ; aide : la description de l'élément qui a le focus (l'infobulle) ;
@@ -55,6 +58,9 @@ bool a_valeur(Act a);               // l'élément qui a le focus prend Gauche e
 // saisie d'une ligne de texte : les caractères tapés (WM_CHAR), et Entrée / Échap passent par agir
 bool saisie();
 void caractere(uint32_t cp);
+// Entrée au clavier du PC : le texte saisi est gardé (Valider à la manette presse la touche choisie du clavier à
+// l'écran)
+void saisie_valider();
 // souris : survol (le focus suit) et clic gauche dans le contenu ; vrai : pris
 void survol(float x, float y);
 bool clic(float x, float y);

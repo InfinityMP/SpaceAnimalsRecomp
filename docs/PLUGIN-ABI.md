@@ -156,7 +156,8 @@ In the game (`runtime/os/ui_mods.cpp`), the in-game menu (F1) is the overlay:
 - **Tabs.** After the runtime's Graphics, Controls and Game: **Mods**, then the plugins' tabs (`SarUiApi.tab`, 4 per
   plugin, in `order`). Q/E (L/R) go through all of them; a tab with a badge shows a dot.
 - **Mods tab.** One row per enabled mod: *Options* opens the mod's page `"options"` (register a page with that id),
-  *Loaded* when it has none, *Not loaded* when the plugin declined. The row's help is the mod's folder.
+  *Loaded* when it has none, *Not loaded* when the plugin declined, *Menu stopped* after a fault in one of its
+  callbacks. The row's help is the mod's folder.
 - **Pages.** `CONTENT` and `SIDEBAR_CONTENT` (the sidebar at the left, `start_entry` honoured); `open` pushes a page
   over the tab's, Back returns. `DRAWER` and `POPUP` pages show in a frame over the menu; `popup` (or `open` while the
   menu is closed) opens the menu for that frame alone, and the game waits for no input while it shows.
@@ -167,21 +168,41 @@ In the game (`runtime/os/ui_mods.cpp`), the in-game menu (F1) is the overlay:
 - **Tooltips.** A row's description (`desc`, the `help` text of a row) is shown in the menu's help pane while the row
   has the focus.
 - **Questions.** `SarUiApi.ask` (a queue, answered through the callback) and `SarUiBuilder.ask` (answered in the next
-  build) show as a modal card with the runtime's Cancel; Back answers -1.
+  build) show as a modal card with the runtime's Cancel; Back answers -1. A queued question waits for the menu, unless
+  it has `SAR_UI_ASK_SHOW_NOW` (`SarUiAsk.flags`): the menu then opens for it alone, as for a popup, and closes once
+  it is answered (a first-run prompt).
 - **Toasts.** At the top right over anything, menu open or not; F2 (the View button) presses the newest one that has a
   `page` or `activate`.
-- **Text.** Text rows take what the keyboard types (WM_CHAR, SDL text input on Linux); Enter keeps, Esc drops.
+- **Text.** A text row being edited shows an on-screen keyboard at the bottom of the picture, its keys after the
+  row's flags (digits; capitals and digits for `CODE`; letters, digits, `_` and `-` for `NAME`; else letters,
+  digits, Shift and a page of signs), with the row's rule and a count. A controller's directions choose a key and the
+  confirm button presses it (OK keeps the text once `min_chars` is reached, Back drops it); a click presses a key. The
+  PC's keyboard types at the same time (WM_CHAR, SDL text input on Linux): Enter keeps, Esc drops.
+- **Images.** `texture_create` / `texture_update` / `texture_destroy` (RGBA8, straight alpha, copied; 128 per
+  plugin, 1 to 4096 a side, 256 MiB of pixels for all plugins), drawn by `image`, by canvases and as the `TEXTURE`
+  and `AVATAR` icons of cards and list items (an avatar without a texture is a coloured disc with the name's first
+  letter). The runtime has no set of `NAMED` icons: those draw nothing. A texture is uploaded to the GPU in the
+  frame's own command buffer, before the menu's render pass.
+- **Canvases.** `canvas`'s `draw` runs each frame the box is on screen; the lists given to `triangles` are copied
+  and checked (a command outside its list, or naming no texture of the plugin's, is left out; 32768 vertices, 98304
+  indices, 256 commands a frame), then drawn clipped to the box.
+- **Faults.** Every callback (`build`, a canvas's `draw`, a toast's `activate`, a question's `answer`, `on_fault`,
+  `on_close`) runs guarded (`runtime/os/garde.h`): an access violation, an illegal instruction or a division by zero
+  ends that callback, not the game. The plugin's registrations, textures and open pages go, it can register nothing
+  until the next start, the player sees a notice and the log names the fault and its module offset; `on_fault`'s
+  callback runs once, `on_close` still runs at the end. The runtime reads a plugin's strings and buffers before
+  taking any lock, so a fault there leaves none held. Not covered: a stack overflow, a wait that never ends, a C++
+  exception, the plugin's own threads.
 - **Languages.** `<mod>/i18n/<lang>.json`, a flat JSON object of strings, read once per language: the menu's
   language, then its base (`pt-BR` → `pt`), then `en`. `tr`/`trf`/`text`/`format` and every `*_key` field use it.
 - **Services.** `setting_get/set` (the mod's settings file), `data_dir` (`%APPDATA%\SpaceAnimalsRecomp\mod-data\<mod>`),
   `open_url` (http/https in the player's browser), `clipboard_set`, `on_close` (runs before `on_exit`).
 
-Not drawn yet: textures, images and canvases (`texture_create` returns 0, `image` and `canvas` leave their room
-empty), home items and welcome steps (the launcher does not load plugins yet: they are kept), columns (their
-descriptors follow one under the other). Callbacks are not guarded: a fault in a plugin's build ends the game as a
-fault anywhere else would.
+Not drawn yet: home items and welcome steps (the launcher does not load plugins yet: they are kept), `NAMED` icons,
+columns (their descriptors follow one under the other).
 
-`tools/plugin/probe_ui.c` registers one of everything and logs what comes back (build line at its top).
+`tools/plugin/probe_ui.c` registers one of everything and logs what comes back (build line at its top);
+`PROBE_UI_FAULT=build`, `canvas` or `answer` makes that callback read address 0, to try the guard.
 
 ## What MKWMP needs, and where it is
 

@@ -68,5 +68,16 @@ bool ouvrir_url(const std::string& url);      // present.cpp : http(s) dans le n
 bool presse_papiers(const std::string& t);    // present.cpp : texte UTF-8 dans le presse-papiers ; faux si impossible
 }  // namespace hote
 
+// ---- textures des greffons (menu_vk.cpp) : RGBA8, alpha droit, copiées ; pour l'extension « ui » (ui_mods.cpp)
+namespace textures {
+// n'importe quel fil. creer : 0 si refusée (taille hors de 1..4096, plus de place) ; les pixels sont lus avant tout verrou
+uint32_t creer(int w, int h, const uint8_t* rgba, int octets_ligne);
+bool mettre_a_jour(uint32_t t, const uint8_t* rgba, int octets_ligne);
+void detruire(uint32_t t);
+// fil qui présente, pendant le dessin : l'identifiant de Dear ImGui (ImTextureID) de la texture, envoyée au GPU avant
+// le rendu de cette image ; 0 si elle n'existe pas ou n'a pas pu être faite
+uint64_t id(uint32_t t, int* w = nullptr, int* h = nullptr);
+}  // namespace textures
+
 }  // namespace menu
 }  // namespace hos

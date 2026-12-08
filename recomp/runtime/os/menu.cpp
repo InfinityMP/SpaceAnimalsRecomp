@@ -734,7 +734,7 @@ void touche_menu(const Ev& e) {
         return;
     }
     if (mods::saisie()) {   // une ligne de texte d'un mod : les caractères viennent de WM_CHAR (retour arrière compris)
-        if (e.tv == TV_ENTREE && !e.repetee) agir(A_VALIDER);
+        if (e.tv == TV_ENTREE && !e.repetee) mods::saisie_valider();   // (pas la touche choisie du clavier à l'écran)
         else if (e.tv == TV_ECHAP && !e.repetee) agir(A_RETOUR);
         return;
     }
@@ -1337,6 +1337,7 @@ bool a_dessiner() {
         fermer();
     }
     if (g_ouvert && g_vue == V_MOD && nb_onglets_mods() == 0) g_vue = V_JEU;   // plus de mod (refusé)
+    if (g_vue == V_MOD) g_onglet_mod = mods::onglet_ouvert();   // un onglet de mod retiré (ou en panne) : sa place change
     const bool av = avis_visible();
     return g_ouvert || settings().show_fps || rappel_visible() || av || dessus;
 }

@@ -7,6 +7,7 @@
 //   4. la pile des pages, la mise en page, le dessin et les entrées (allure du menu, menu_ui.h).
 #include "ui_mods.h"
 
+#include "garde.h"
 #include "menu.h"
 #include "plugin/sar_ui.h"
 #include "settings.h"
@@ -21,6 +22,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <type_traits>
 
 namespace hos {
 namespace {
@@ -122,6 +124,7 @@ struct QuestionR {
     uint32_t style = 0;
     void (*repondre)(void*, const char*, int32_t) = nullptr;
     void* user = nullptr;
+    bool maintenant = false;   // SAR_UI_ASK_SHOW_NOW : le menu s'ouvre pour elle seule
 };
 struct Catalogue {
     bool lu = false;
@@ -130,6 +133,8 @@ struct Catalogue {
 struct Greffe {
     bool ui = false;        // la table a été donnée
     bool ferme = false;     // on_close a eu lieu (fin du jeu, greffon refusé)
+    bool panne = false;     // un rappel a fauté : plus rien d'inscrit jusqu'au prochain lancement (on_close reste)
+    std::set<uint32_t> textures;   // celles du greffon (menu.h, textures)
     std::map<std::string, PageR> pages;
     std::vector<NavR> navs;
     std::map<std::string, std::string> documents;
@@ -156,8 +161,12 @@ std::atomic<bool> g_change{false};
 
 int greffon_de(void* ctx) {
     const intptr_t g = (intptr_t)ctx - 1;
-    return g >= 0 && g < kMax && g < plugin_nombre() && plugin_actif((int)g) && g_gr[g].ui && !g_gr[g].ferme ? (int)g : -1;
+    return g >= 0 && g < kMax && g < plugin_nombre() && plugin_actif((int)g) && g_gr[g].ui && !g_gr[g].ferme && !g_gr[g].panne
+               ? (int)g
+               : -1;
 }
+// texte du greffon copié avant tout verrou (une faute en le lisant, sous garde, ne doit pas laisser un verrou pris)
+std::string copie(const char* t, size_t max = 1023) { return couper(t, max); }
 
 // ---- les entrées de SarUiApi
 void ui_log(void* ctx, const char* fmt, ...) {
@@ -237,14 +246,8 @@ int ui_nav_item(void* ctx, const SarUiNavItem* n) {
         journal(g, "ui: sidebar entry refused: id '%s'", n->id ? n->id : "(null)");
         return 0;
     }
-    std::lock_guard<std::mutex> lk(g_mx);
-    Greffe& gr = g_gr[g];
-    if (!gr.pages.count(n->page)) {
-        journal(g, "ui: sidebar entry '%s' refused: no page '%s' (register the page first)", n->id, n->page);
-        return 0;
-    }
     NavR r;
-    r.page = n->page;
+    r.page = copie(n->page, 63);
     r.id = n->id;
     r.label = couper(n->label, 127);
     r.drapeaux = n->flags;
@@ -253,6 +256,12 @@ int ui_nav_item(void* ctx, const SarUiNavItem* n) {
     r.build = n->build;
     r.user = n->user;
     if (LU(n, SarUiNavItem, label_key) && n->label_key) r.label_cle = couper(n->label_key, 63);
+    std::lock_guard<std::mutex> lk(g_mx);
+    Greffe& gr = g_gr[g];
+    if (!gr.pages.count(r.page)) {
+        journal(g, "ui: sidebar entry '%s' refused: no page '%s' (register the page first)", r.id.c_str(), r.page.c_str());
+        return 0;
+    }
     for (auto& e : gr.navs)
         if (e.page == r.page && e.id == r.id) {
             r.seq = e.seq;
@@ -261,7 +270,7 @@ int ui_nav_item(void* ctx, const SarUiNavItem* n) {
             return 1;
         }
     if (gr.navs.size() >= 48) {
-        journal(g, "ui: sidebar entry '%s' refused: 48 at most", n->id);
+        journal(g, "ui: sidebar entry '%s' refused: 48 at most", r.id.c_str());
         return 0;
     }
     r.seq = ++g_seq;
@@ -278,26 +287,28 @@ int ui_tab(void* ctx, const SarUiTab* t) {
         journal(g, "ui: tab refused: id '%s' (a title and a valid id needed)", t->id ? t->id : "(null)");
         return 0;
     }
+    OngletR r;
+    r.g = g;
+    r.id = t->id;
+    r.titre = couper(t->title, 127);
+    r.titre_cle = cle ? couper(t->title_key, 63) : "";
+    r.page = copie(t->page, 63);
+    r.badge = t->badge;
+    r.ordre = t->order;
+    r.drapeaux = t->flags;
+    r.build = t->build;
+    r.user = t->user;
     std::lock_guard<std::mutex> lk(g_mx);
-    const auto k = std::make_pair(g, std::string(t->id));
+    const auto k = std::make_pair(g, r.id);
     int n = 0;
     for (auto& [kk, o] : g_onglets) n += kk.first == g;
     if (!g_onglets.count(k) && n >= 4) {
-        journal(g, "ui: tab '%s' refused: 4 tabs at most", t->id);
+        journal(g, "ui: tab '%s' refused: 4 tabs at most", r.id.c_str());
         return 0;
     }
     OngletR& o = g_onglets[k];
-    if (!o.seq) o.seq = ++g_seq;
-    o.g = g;
-    o.id = t->id;
-    o.titre = couper(t->title, 127);
-    o.titre_cle = cle ? couper(t->title_key, 63) : "";
-    o.page = t->page ? t->page : "";
-    o.badge = t->badge;
-    o.ordre = t->order;
-    o.drapeaux = t->flags;
-    o.build = t->build;
-    o.user = t->user;
+    r.seq = o.seq ? o.seq : ++g_seq;
+    o = std::move(r);
     g_change = true;
     return 1;
 }
@@ -345,9 +356,11 @@ int ui_toast(void* ctx, const SarUiToast* t) {
     return 1;
 }
 
-int ui_remove(void* ctx, uint32_t genre, const char* id) {
+int ui_remove(void* ctx, uint32_t genre, const char* id_) {
     const int g = greffon_de(ctx);
-    if (g < 0 || !id) return 0;
+    if (g < 0 || !id_) return 0;
+    const std::string ids = copie(id_, 127);
+    const char* id = ids.c_str();
     std::lock_guard<std::mutex> lk(g_mx);
     Greffe& gr = g_gr[g];
     int n = 0;
@@ -390,25 +403,72 @@ int ui_remove(void* ctx, uint32_t genre, const char* id) {
 
 void ui_invalidate(void*) { g_change = true; }
 
-int ui_open(void* ctx, const char* page) {
+int ui_open(void* ctx, const char* page_) {
     const int g = greffon_de(ctx);
     if (g < 0) return 0;
+    const std::string page = copie(page_, 127);
     std::lock_guard<std::mutex> lk(g_mx);
-    if (page && strncmp(page, "core:", 5) && !g_gr[g].pages.count(page)) {
-        journal(g, "ui: open('%s'): no such page of the mod", page);
+    if (!page.empty() && page.compare(0, 5, "core:") && !g_gr[g].pages.count(page)) {
+        journal(g, "ui: open('%s'): no such page of the mod", page.c_str());
         return 0;
     }
-    g_ouvertures.push_back({g, page ? page : ""});
+    g_ouvertures.push_back({g, page});
     return 1;
 }
 
-uint32_t ui_texture_create(void* ctx, int, int, const uint8_t*, int, int) {
-    static std::atomic<bool> dit{false};
-    if (!dit.exchange(true)) journal((int)((intptr_t)ctx - 1), "ui: textures are not drawn by this runtime yet: texture_create returns 0");
-    return 0;
+// ---- textures : menu.h, textures ; chaque greffon ne voit que les siennes
+uint32_t ui_texture_create(void* ctx, int w, int h, const uint8_t* rgba, int octets_ligne, int) {
+    const int g = greffon_de(ctx);
+    if (g < 0) return 0;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        if (g_gr[g].textures.size() >= 128) {
+            journal(g, "ui: texture_create refused: 128 textures at most");
+            return 0;
+        }
+    }
+    const uint32_t t = menu::textures::creer(w, h, rgba, octets_ligne);
+    if (!t) {
+        journal(g, "ui: texture_create(%d x %d) refused (1 to 4096 a side, row_bytes at least width x 4, 256 MiB for all)", w, h);
+        return 0;
+    }
+    std::lock_guard<std::mutex> lk(g_mx);
+    if (g_gr[g].panne || g_gr[g].ferme) {   // fermé entre-temps
+        menu::textures::detruire(t);
+        return 0;
+    }
+    g_gr[g].textures.insert(t);
+    return t;
 }
-int ui_texture_update(void*, uint32_t, const uint8_t*, int) { return 0; }
-void ui_texture_destroy(void*, uint32_t) {}
+bool texture_de(int g, uint32_t t) {
+    std::lock_guard<std::mutex> lk(g_mx);
+    return g >= 0 && g_gr[g].textures.count(t);
+}
+int ui_texture_update(void* ctx, uint32_t t, const uint8_t* rgba, int octets_ligne) {
+    const int g = greffon_de(ctx);
+    if (!texture_de(g, t)) return 0;
+    if (!menu::textures::mettre_a_jour(t, rgba, octets_ligne)) return 0;
+    g_change = true;
+    return 1;
+}
+void ui_texture_destroy(void* ctx, uint32_t t) {
+    const int g = (int)((intptr_t)ctx - 1);
+    if (g < 0 || g >= kMax) return;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        if (!g_gr[g].textures.erase(t)) return;
+    }
+    menu::textures::detruire(t);
+}
+// toutes les textures du greffon g (sa fermeture, sa panne)
+void detruire_textures(int g) {
+    std::set<uint32_t> v;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        v.swap(g_gr[g].textures);
+    }
+    for (uint32_t t : v) menu::textures::detruire(t);
+}
 
 void ui_on_fault(void* ctx, void (*cb)(void*), void* user) {
     const int g = greffon_de(ctx);
@@ -458,6 +518,7 @@ int ui_ask(void* ctx, const SarUiAsk* a) {
     q.style = a->style;
     q.repondre = a->answer;
     q.user = a->user;
+    if (LU(a, SarUiAsk, flags)) q.maintenant = (a->flags & SAR_UI_ASK_SHOW_NOW) != 0;
     std::lock_guard<std::mutex> lk(g_mx);
     for (auto& e : g_questions)
         if (e.g == g && e.id == q.id) {
@@ -477,9 +538,16 @@ int ui_welcome(void* ctx, const SarUiWelcome* w) {
     // l'accueil est celui du launcher, qui ne charge pas encore les greffons : gardé sans être montré (sar_ui.h)
     return greffon_de(ctx) >= 0 && w && id_valide(w->id) ? 1 : 0;
 }
-int ui_document_set(void* ctx, const char* id, const char* t, size_t len) {
+int ui_document_set(void* ctx, const char* id_, const char* t, size_t len) {
     const int g = greffon_de(ctx);
-    if (g < 0 || !id_valide(id)) return 0;
+    if (g < 0 || !id_valide(id_)) return 0;
+    const std::string id = id_;
+    std::string d;
+    if (t) {   // copié avant le verrou
+        d.assign(t, std::min(len, (size_t)256 * 1024));
+        if (len > d.size())
+            while (!d.empty() && ((unsigned char)d.back() & 0xC0) == 0x80) d.pop_back();
+    }
     std::lock_guard<std::mutex> lk(g_mx);
     Greffe& gr = g_gr[g];
     if (!t) {
@@ -487,12 +555,9 @@ int ui_document_set(void* ctx, const char* id, const char* t, size_t len) {
         return 1;
     }
     if (!gr.documents.count(id) && gr.documents.size() >= 4) {
-        journal(g, "ui: document '%s' refused: 4 at most", id);
+        journal(g, "ui: document '%s' refused: 4 at most", id.c_str());
         return 0;
     }
-    std::string d(t, std::min(len, (size_t)256 * 1024));
-    if (len > d.size())
-        while (!d.empty() && ((unsigned char)d.back() & 0xC0) == 0x80) d.pop_back();
     gr.documents[id] = std::move(d);
     g_change = true;
     return 1;
@@ -684,15 +749,16 @@ std::string titre_de(int g, const std::string& titre, const std::string& cle) {
     return titre;
 }
 
-int ui_popup(void* ctx, const char* page) {
+int ui_popup(void* ctx, const char* page_) {
     const int g = greffon_de(ctx);
     if (g < 0) return 0;
+    const std::string page = copie(page_, 127);
     std::lock_guard<std::mutex> lk(g_mx);
-    if (page && !g_gr[g].pages.count(page)) {
-        journal(g, "ui: popup('%s'): no such page of the mod", page);
+    if (!page.empty() && !g_gr[g].pages.count(page)) {
+        journal(g, "ui: popup('%s'): no such page of the mod", page.c_str());
         return 0;
     }
-    g_surgissantes.push_back({g, page ? page : ""});
+    g_surgissantes.push_back({g, page});
     return 1;
 }
 
@@ -741,6 +807,69 @@ void remplir_table(int g) {
     a.popup = ui_popup;
 }
 
+// ======================================================================== rappels sous garde
+// Chaque rappel d'un greffon (build, dessin d'une toile, activate, answer, on_fault, on_close) passe par sous_garde
+// (garde.h). Une faute l'arrête là, retire tout ce que le greffon a inscrit, refuse ce qu'il inscrit ensuite jusqu'au
+// prochain lancement, le dit une fois au joueur et appelle son on_fault (sar_ui.h, « Faults »).
+std::vector<int> g_pannes;   // greffons tombés en panne : leurs surfaces sont retirées par traiter_demandes
+
+void effacer_inscriptions(int g) {   // sous g_mx
+    Greffe& gr = g_gr[g];
+    gr.pages.clear();
+    gr.navs.clear();
+    gr.documents.clear();
+    for (auto it = g_onglets.begin(); it != g_onglets.end();)
+        if (it->first.first == g) it = g_onglets.erase(it);
+        else ++it;
+    g_notifs.erase(std::remove_if(g_notifs.begin(), g_notifs.end(), [g](const NotifR& n) { return n.g == g; }), g_notifs.end());
+    g_questions.erase(std::remove_if(g_questions.begin(), g_questions.end(), [g](const QuestionR& q) { return q.g == g; }), g_questions.end());
+    g_ouvertures.erase(std::remove_if(g_ouvertures.begin(), g_ouvertures.end(), [g](const auto& o) { return o.first == g; }), g_ouvertures.end());
+    g_surgissantes.erase(std::remove_if(g_surgissantes.begin(), g_surgissantes.end(), [g](const auto& o) { return o.first == g; }),
+                         g_surgissantes.end());
+}
+
+void en_panne(int g, const char* quoi, const FauteGardee& f) {
+    void (*cb)(void*) = nullptr;
+    void* user = nullptr;
+    std::string mod;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        Greffe& gr = g_gr[g];
+        if (gr.panne) return;
+        gr.panne = true;
+        cb = gr.en_faute, user = gr.faute_user;
+        gr.en_faute = nullptr;
+        effacer_inscriptions(g);
+        g_pannes.push_back(g);
+        g_change = true;
+        mod = gr.mod;
+    }
+    detruire_textures(g);
+    journal(g, "ui: %s at %s in its %s callback: the mod's UI is removed until the next start", nom_faute(f.code),
+            lieu_hote(f.adresse).c_str(), quoi);
+    menu::avis(mod + T(": its menu stopped after an error (see recomp_run.log)", " : son menu s'est arrêté après une erreur (voir recomp_run.log)"),
+               10);
+    if (cb) {
+        struct A {
+            void (*cb)(void*);
+            void* user;
+        } a{cb, user};
+        FauteGardee f2;
+        if (!garde_executer([](void* p) { ((A*)p)->cb(((A*)p)->user); }, &a, &f2))
+            journal(g, "ui: %s at %s in its on_fault callback too", nom_faute(f2.code), lieu_hote(f2.adresse).c_str());
+    }
+}
+
+// f() sous garde pour le greffon g ; faux : il a fauté (en_panne a eu lieu)
+template <class F>
+bool sous_garde(int g, const char* quoi, F&& f) {
+    using Fn = std::remove_reference_t<F>;
+    FauteGardee faute;
+    if (garde_executer([](void* p) { (*(Fn*)p)(); }, (void*)&f, &faute)) return true;
+    if (g >= 0 && g < kMax) en_panne(g, quoi, faute);
+    return false;
+}
+
 // ======================================================================== 3. constructeur
 enum Genre {
     D_SECTION, D_TITRE, D_TEXTE, D_OCCUPE, D_ESPACE, D_IMAGE, D_TOILE, D_PROGRES, D_DOCUMENT, D_LISTE_VIDE,
@@ -758,6 +887,11 @@ struct Desc {
     double lo = 0, hi = 1, pas = 1, v = 0;
     std::string fmt;
     float part = 0, hauteur = 0;
+    // image (texture, part = largeur en unités), icône d'une carte ou d'un élément, toile (dessin, son user)
+    uint32_t texture = 0;
+    Icone icone;
+    SarUiDrawFn dessin = nullptr;
+    void* dessin_user = nullptr;
     bool focalisable() const { return g >= D_BASCULE && !inerte; }
 };
 
@@ -778,6 +912,7 @@ struct Etat {
     float defil = 0;
     std::string nav;                        // entrée choisie d'une page à barre latérale
     bool dans_nav = false;
+    std::map<std::string, Horloge::time_point> toiles_t;   // dernière image de chaque toile (SarUiCanvas.dt)
     // la question du dernier build (MkwUiBuilder.ask) : la première d'un build
     bool question = false;
     std::string q_id, q_titre, q_texte;
@@ -796,9 +931,11 @@ struct Cons {
     size_t octets = 0;
     bool trop = false;
     bool question = false;
+    int toiles = 0;   // canvas du build (8 au plus)
     std::string langue;
 };
 Cons* cons(const SarUiBuilder* b) { return (Cons*)(void*)b; }
+float g_echelle = 1;   // unités de sar_ui.h → pixels au dernier dessin (SarUiBuilder.scale)
 
 Desc* ajouter(const SarUiBuilder* b, Genre g, const char* id = nullptr) {
     Cons* c = cons(b);
@@ -849,8 +986,8 @@ void b_busy(const SarUiBuilder* b, const char* t) {
 void b_spacer(const SarUiBuilder* b, float h) {
     if (Desc* d = ajouter(b, D_ESPACE)) d->hauteur = std::clamp(h, 0.0f, 2000.0f);
 }
-void b_image(const SarUiBuilder* b, uint32_t, float w, float h) {
-    if (Desc* d = ajouter(b, D_IMAGE)) d->hauteur = std::clamp(h, 0.0f, 2000.0f), d->part = w;
+void b_image(const SarUiBuilder* b, uint32_t texture, float w, float h) {
+    if (Desc* d = ajouter(b, D_IMAGE)) d->hauteur = std::clamp(h, 0.0f, 2000.0f), d->part = std::clamp(w, 0.0f, 4000.0f), d->texture = texture;
 }
 void b_disabled(const SarUiBuilder* b, int on) { cons(b)->inerte = on != 0; }
 
@@ -958,17 +1095,17 @@ int b_button(const SarUiBuilder* b, const char* id, const char* label, uint32_t 
     if (Desc* d = ajouter(b, D_BOUTON, id)) d->label = tx(b, label), d->style = style;
     return r;
 }
-int b_card(const SarUiBuilder* b, const char* id, const char* titre, const char* texte, const SarUiIcon*, uint32_t ton) {
+int b_card(const SarUiBuilder* b, const char* id, const char* titre, const char* texte, const SarUiIcon* icone, uint32_t ton) {
     const int r = active(b, id);
-    if (Desc* d = ajouter(b, D_CARTE, id)) d->label = tx(b, titre), d->sous = tx(b, texte), d->ton = ton;
+    if (Desc* d = ajouter(b, D_CARTE, id)) d->label = tx(b, titre), d->sous = tx(b, texte), d->ton = ton, d->icone = icone_de(icone);
     return r;
 }
 void b_list_begin(const SarUiBuilder* b, const char* id, const char* vide) {
     // la liste vide montre son texte : mis en attente, retiré au premier élément
     if (Desc* d = ajouter(b, D_LISTE_VIDE, id)) d->label = tx(b, vide);
 }
-int element(const SarUiBuilder* b, const char* id, const char* titre, const char* detail, const char* sous, int32_t badge,
-            uint32_t ton, uint32_t drapeaux, const char* const* actions, int n) {
+int element(const SarUiBuilder* b, const char* id, const char* titre, const char* detail, const char* sous, const SarUiIcon* icone,
+            int32_t badge, uint32_t ton, uint32_t drapeaux, const char* const* actions, int n) {
     Cons* c = cons(b);
     if (!c->out->empty() && c->out->back().g == D_LISTE_VIDE) c->out->pop_back();
     int r = 0;
@@ -983,22 +1120,35 @@ int element(const SarUiBuilder* b, const char* id, const char* titre, const char
         d->badge = badge;
         d->ton = ton;
         d->drapeaux = drapeaux;
+        d->icone = icone_de(icone);
         if (drapeaux & SAR_UI_DISABLED) d->inerte = true;
         for (int k = 0; k < std::clamp(n, 0, 4) && actions; k++) d->noms.push_back(couper(actions[k], 63));
     }
     return r;
 }
-int b_list_item(const SarUiBuilder* b, const char* id, const char* titre, const char* detail, const SarUiIcon*, int32_t badge,
+int b_list_item(const SarUiBuilder* b, const char* id, const char* titre, const char* detail, const SarUiIcon* icone, int32_t badge,
                 const char* const* actions, int n) {
-    return element(b, id, titre, detail, nullptr, badge, 0, 0, actions, n);
+    return element(b, id, titre, detail, nullptr, icone, badge, 0, 0, actions, n);
 }
 int b_list_item2(const SarUiBuilder* b, const SarUiListItem* it) {
     if (!it || !LU(it, SarUiListItem, n_actions)) return 0;
-    return element(b, it->id, it->title, it->detail, it->subtitle, it->badge, it->tone, it->flags, it->actions, it->n_actions);
+    return element(b, it->id, it->title, it->detail, it->subtitle, &it->icon, it->badge, it->tone, it->flags, it->actions, it->n_actions);
 }
 void b_list_end(const SarUiBuilder*) {}
-void b_canvas(const SarUiBuilder* b, const char*, float, float h, SarUiDrawFn, void*) {
-    if (Desc* d = ajouter(b, D_TOILE)) d->hauteur = std::clamp(h, 0.0f, 2000.0f);
+void b_canvas(const SarUiBuilder* b, const char* id, float w, float h, SarUiDrawFn dessin, void* user) {
+    Cons* c = cons(b);
+    if (c->toiles >= 8) {
+        if (c->toiles++ == 8) journal(c->g, "ui: a build gave over 8 canvases: the rest is left empty");
+        dessin = nullptr;
+    } else {
+        c->toiles++;
+    }
+    if (Desc* d = ajouter(b, D_TOILE, id)) {
+        d->hauteur = std::clamp(h, 0.0f, 2000.0f);
+        d->part = std::clamp(w, 0.0f, 4000.0f);
+        d->dessin = dessin;
+        d->dessin_user = user;
+    }
 }
 int b_was_activated(const SarUiBuilder* b, const char* id) { return active(b, id); }
 void b_progress(const SarUiBuilder* b, const char* label, float part, const char* texte, uint32_t ton) {
@@ -1053,7 +1203,7 @@ void construire(int g, SarUiBuildFn fn, void* user, Etat& e, std::vector<Desc>& 
     SarUiBuilder& b = c.b;
     b.size = sizeof(SarUiBuilder);
     b.host = SAR_UI_HOST_GAME;
-    b.scale = 1;
+    b.scale = g_echelle;
     b.opened = e.premier ? 1 : 0;
     c.langue = langues()[0];
     b.language = c.langue.c_str();
@@ -1089,7 +1239,10 @@ void construire(int g, SarUiBuildFn fn, void* user, Etat& e, std::vector<Desc>& 
     c.g = g;
     c.e = &e;
     c.out = &out;
-    fn(&b, user);
+    if (!sous_garde(g, "build", [&] { fn(&b, user); })) {   // rien d'un build à moitié fait n'est montré
+        out.clear();
+        e.question = false;
+    }
 }
 
 // ======================================================================== 4. pages, mise en page, dessin, entrées
@@ -1110,6 +1263,7 @@ struct Surface {
 
 std::vector<Surface> g_pile;                  // la page à la racine de l'onglet, puis celles ouvertes au-dessus
 int g_onglet = -1;                            // -1 Mods, sinon l'onglet de greffon numéro k
+std::pair<int, std::string> g_onglet_cle{-1, ""};   // (greffon, id) de l'onglet ouvert : sa place peut changer
 std::unique_ptr<Surface> g_surg;              // fenêtre surgissante (popup, page en tiroir)
 bool g_surg_seule = false;                    // ouverte menu fermé
 std::vector<std::string> g_mods_ids;          // onglet Mods : mod de chaque ligne
@@ -1150,22 +1304,29 @@ void rafraichir(Surface& s) {
         for (int g = 0; g < plugin_nombre(); g++) {
             const std::string mod = plugin_mod(g);
             if (!vus.insert(mod).second) continue;
-            bool options = false, actif = false;
+            bool options = false, actif = false, panne = false;
             int greffon = -1;
             for (int k = 0; k < plugin_nombre(); k++)
                 if (plugin_mod(k) == mod && plugin_actif(k)) {
                     actif = true;
                     std::lock_guard<std::mutex> lk(g_mx);
                     if (g_gr[k].pages.count("options")) options = true, greffon = k;
+                    panne = panne || g_gr[k].panne;
                 }
             Desc d;
             d.g = D_ACTION;
             d.id = "mod:" + mod;
             d.label = mod;
-            d.valeur = !actif ? T("Not loaded", "Non chargé") : options ? T("Options", "Options") : T("Loaded", "Chargé");
+            d.valeur = !actif ? T("Not loaded", "Non chargé")
+                       : options ? T("Options", "Options")
+                       : panne ? T("Menu stopped", "Menu arrêté")
+                               : T("Loaded", "Chargé");
             d.aide = std::string(plugin_dossier(g)) +
                      (!actif ? T("\nThe mod declined to load: see recomp_run.log.", "\nLe mod a refusé de se charger : voir recomp_run.log.")
-                      : options ? "" : T("\nThis mod has no options page.", "\nCe mod n'a pas de page d'options."));
+                      : options ? ""
+                      : panne ? T("\nAn error in the mod's menu stopped it until the next start: see recomp_run.log.",
+                                  "\nUne erreur dans le menu du mod l'a arrêté jusqu'au prochain lancement : voir recomp_run.log.")
+                              : T("\nThis mod has no options page.", "\nCe mod n'a pas de page d'options."));
             d.inerte = !actif;
             d.courant = greffon;
             s.descs.push_back(d);
@@ -1272,6 +1433,7 @@ void changer(Surface& s, const Desc& d, const Valeur& v) {
 }
 
 void ouvrir_page_de(int g, const std::string& page);
+void saisie_debut(const Desc& d);
 
 void valider(Surface& s, Desc& d, int sens = 0) {
     if (d.inerte) return;
@@ -1290,10 +1452,7 @@ void valider(Surface& s, Desc& d, int sens = 0) {
         v.d = std::clamp(d.v + (sens < 0 ? -d.pas : d.pas), d.lo, d.hi);
         changer(s, d, v);
         break;
-    case D_SAISIE:
-        g_saisie = true;
-        g_saisie_tampon = d.valeur;
-        break;
+    case D_SAISIE: saisie_debut(d); break;
     case D_ELEMENT:
         s.etat.elements[d.id] = s.etat.sous_focus == 0 ? 1 : 1 + s.etat.sous_focus;
         g_change = true;
@@ -1386,6 +1545,7 @@ std::vector<Bloc> blocs_de(const std::string& doc) {
     fin_para();
     return v;
 }
+bool a_icone(const Surface& s, const Icone& i);
 float hauteur(Ctx& c, const Surface& s, const Desc& d, float l) {
     const float u = c.s;
     switch (d.g) {
@@ -1398,7 +1558,12 @@ float hauteur(Ctx& c, const Surface& s, const Desc& d, float l) {
     case D_TOILE: return d.hauteur * unite_k(c);
     case D_PROGRES: return 40 * u;
     case D_LISTE_VIDE: return 34 * u;
-    case D_CARTE: return 34 * u + (d.sous.empty() ? 0 : paragraphe(c, c.f.texte, 14 * u, ImVec2(0, 0), 0, d.sous.c_str(), l - 28 * u, false)) + 14 * u;
+    case D_CARTE: {
+        const bool icone = a_icone(s, d.icone);
+        const float li = l - 28 * u - (icone ? 38 * u : 0);
+        const float h = 34 * u + (d.sous.empty() ? 0 : paragraphe(c, c.f.texte, 14 * u, ImVec2(0, 0), 0, d.sous.c_str(), li, false));
+        return (icone ? std::max(h, 44 * u) : h) + 14 * u;
+    }
     case D_ELEMENT: return (d.sous.empty() ? 44 : 58) * u;
     case D_BOUTON: return 48 * u;
     case D_DOCUMENT: {
@@ -1429,8 +1594,144 @@ void roue(Ctx& c, ImVec2 m, float r) {   // la roue du runtime : un arc qui tour
     c.d->PathStroke(kVert, 0, std::max(1.5f, r * 0.25f));
 }
 
+// ---- icônes (sar_ui.h, SarUiIcon) : TEXTURE et AVATAR ; le runtime n'a pas de jeu d'icônes nommées (NAMED : rien)
+bool a_icone(const Surface& s, const Icone& i) {
+    if (i.genre == SAR_UI_ICON_AVATAR) return true;
+    return i.genre == SAR_UI_ICON_TEXTURE && texture_de(s.g, i.texture);
+}
+void dessiner_icone(Ctx& c, const Surface& s, const Icone& i, ImVec2 p0, float t) {
+    const ImVec2 p1(p0.x + t, p0.y + t), m(p0.x + t * 0.5f, p0.y + t * 0.5f);
+    const uint64_t id = (i.genre == SAR_UI_ICON_TEXTURE || i.genre == SAR_UI_ICON_AVATAR) && i.texture && texture_de(s.g, i.texture)
+                            ? textures::id(i.texture)
+                            : 0;
+    if (i.genre == SAR_UI_ICON_TEXTURE) {
+        if (id) c.d->AddImageRounded(ImTextureRef((ImTextureID)id), p0, p1, ImVec2(0, 0), ImVec2(1, 1), kBlanc, t * 0.12f);
+        return;
+    }
+    if (i.genre != SAR_UI_ICON_AVATAR) return;
+    // un disque d'une couleur tirée du nom, sa première lettre dessus ; la texture ronde par-dessus
+    static const uint32_t kTeintes[] = {0x2E7D5B, 0x2F6FA8, 0x8A4FB0, 0xB0584F, 0xA8812F, 0x3F8F8A, 0x6B7A2E, 0x9A3F6E};
+    uint32_t h = 2166136261u;
+    for (unsigned char ch_ : i.nom) h = (h ^ ch_) * 16777619u;
+    c.d->AddCircleFilled(m, t * 0.5f, i.nom.empty() ? kGris : rvb(kTeintes[h % 8]));
+    if (!i.nom.empty()) {
+        size_t n = 1;
+        while (n < i.nom.size() && ((unsigned char)i.nom[n] & 0xC0) == 0x80) n++;
+        const std::string lettre = i.nom.substr(0, n);
+        texte_milieu_centre(c, c.f.gras, t * 0.5f, m.x, m.y, kBlanc, lettre.c_str());
+    }
+    if (id) c.d->AddImageRounded(ImTextureRef((ImTextureID)id), p0, p1, ImVec2(0, 0), ImVec2(1, 1), kBlanc, t * 0.5f);
+}
+
+// ---- toile (SarUiBuilder.canvas) : le dessin du greffon, sous garde, donne ses listes à toile_triangles, qui les
+// copie et les vérifie ; elles vont dans la liste de dessin seulement si le dessin s'est terminé sans faute.
+struct Toile {
+    SarUiCanvas c;   // en tête : le greffon nous rend ce pointeur
+    int g = -1;
+    ImVec2 o;        // coin de la boîte, en pixels de l'image
+    struct Cmd {
+        ImVec2 a, b;   // découpe, déjà dans la boîte
+        uint64_t tex;
+        uint32_t debut, n;
+    };
+    std::vector<ImDrawVert> v;   // un sommet par indice
+    std::vector<Cmd> cmds;
+    uint32_t n_vtx = 0, n_idx = 0;
+    bool trop = false;
+};
+void toile_triangles(const SarUiCanvas* sc, const SarDrawList* listes, int n) {
+    Toile* t = (Toile*)(void*)sc;
+    if (!listes) return;
+    for (int i = 0; i < std::clamp(n, 0, 64); i++) {
+        const SarDrawList L = listes[i];
+        if (!L.vtx || !L.idx || !L.cmd) continue;
+        if (t->n_vtx + L.n_vtx > 32768 || t->n_idx + L.n_idx > 98304) {
+            t->trop = true;
+            return;
+        }
+        t->n_vtx += L.n_vtx, t->n_idx += L.n_idx;
+        for (uint32_t k = 0; k < L.n_cmd; k++) {
+            if (t->cmds.size() >= 256) {
+                t->trop = true;
+                return;
+            }
+            const SarDrawCmd m = L.cmd[k];
+            if (m.idx_count % 3 || (uint64_t)m.idx_offset + m.idx_count > L.n_idx) continue;
+            const uint64_t tex = texture_de(t->g, m.texture) ? textures::id(m.texture) : 0;
+            if (!tex) continue;
+            Toile::Cmd cmd;
+            cmd.a = ImVec2(t->o.x + std::max(0.0f, m.clip[0]), t->o.y + std::max(0.0f, m.clip[1]));
+            cmd.b = ImVec2(t->o.x + std::min(t->c.width, m.clip[2]), t->o.y + std::min(t->c.height, m.clip[3]));
+            if (!(cmd.a.x < cmd.b.x && cmd.a.y < cmd.b.y)) continue;
+            cmd.tex = tex;
+            cmd.debut = (uint32_t)t->v.size();
+            bool ok = true;
+            for (uint32_t j = 0; j < m.idx_count && ok; j++) {
+                const uint64_t vi = (uint64_t)m.vtx_offset + L.idx[m.idx_offset + j];
+                if (vi >= L.n_vtx) {
+                    ok = false;
+                    break;
+                }
+                const SarDrawVert sv = L.vtx[vi];
+                ImDrawVert dv;
+                dv.pos = ImVec2(t->o.x + sv.x, t->o.y + sv.y);
+                dv.uv = ImVec2(sv.u, sv.v);
+                dv.col = sv.col;   // 0xAABBGGRR : l'ordre de Dear ImGui (IM_COL32)
+                t->v.push_back(dv);
+            }
+            if (!ok) {   // un indice hors de la liste : la commande est laissée
+                t->v.resize(cmd.debut);
+                continue;
+            }
+            cmd.n = (uint32_t)t->v.size() - cmd.debut;
+            t->cmds.push_back(cmd);
+        }
+    }
+}
+void dessiner_toile(Ctx& c, Surface& s, const Desc& d, ImVec2 a, ImVec2 b) {
+    if (!d.dessin || s.g < 0 || b.x - a.x < 1 || b.y - a.y < 1) return;
+    const std::string cle = d.id.empty() ? "#" + std::to_string((uintptr_t)d.dessin_user) : d.id;
+    const auto maintenant = Horloge::now();
+    auto it = s.etat.toiles_t.find(cle);
+    const float dt = it == s.etat.toiles_t.end() ? 1.0f / 60 : std::chrono::duration<float>(maintenant - it->second).count();
+    s.etat.toiles_t[cle] = maintenant;
+    Toile t;
+    t.c.size = sizeof(SarUiCanvas);
+    t.c.width = b.x - a.x;
+    t.c.height = b.y - a.y;
+    t.c.scale = unite_k(c);   // 1 à 1080 lignes
+    t.c.dt = std::clamp(dt, 0.0001f, 0.1f);
+    t.c.triangles = toile_triangles;
+    t.g = s.g;
+    t.o = a;
+    SarUiDrawFn fn = d.dessin;
+    void* user = d.dessin_user;
+    if (!sous_garde(s.g, "canvas draw", [&] { fn(&t.c, user); })) return;
+    if (t.trop) {
+        static bool dit = false;
+        if (!dit) dit = true, journal(s.g, "ui: a canvas frame gave over 32768 vertices, 98304 indices or 256 commands: the rest is left out");
+    }
+    for (const Toile::Cmd& m : t.cmds) {
+        c.d->PushClipRect(m.a, m.b, true);
+        c.d->PushTexture(ImTextureRef((ImTextureID)m.tex));
+        for (uint32_t k = 0; k < m.n;) {   // par paquets : les indices de Dear ImGui sont sur 16 bits
+            const uint32_t n = std::min<uint32_t>(m.n - k, 3 * 8000);
+            c.d->PrimReserve((int)n, (int)n);
+            for (uint32_t j = 0; j < n; j++) {
+                const ImDrawVert& v = t.v[m.debut + k + j];
+                c.d->PrimWriteIdx((ImDrawIdx)c.d->_VtxCurrentIdx);
+                c.d->PrimWriteVtx(v.pos, v.uv, v.col);
+            }
+            k += n;
+        }
+        c.d->PopTexture();
+        c.d->PopClipRect();
+    }
+}
+
 // dessine les descripteurs de s dans [a, b] ; aide : la description de l'élément qui a le focus
 void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, bool focus_actif) {
+    g_echelle = unite_k(c);
     const float u = c.s, bord = 22 * u, l = b.x - a.x - 2 * bord, px = 18 * u;
     std::vector<Boite> boites;
     float y = 0;
@@ -1475,8 +1776,17 @@ void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, b
             texte_milieu(c, c.f.texte, 16 * u, xl + 26 * u, ym, kTexte, d.label.c_str());
             break;
         case D_LISTE_VIDE: texte_milieu(c, c.f.texte, 16 * u, xl, ym, kGris, d.label.c_str()); break;
-        case D_IMAGE:
-        case D_TOILE:
+        case D_IMAGE: {
+            const float w = d.part > 0 ? std::min(l, d.part * unite_k(c)) : l;
+            if (const uint64_t id = texture_de(s.g, d.texture) ? textures::id(d.texture) : 0)
+                c.d->AddImage(ImTextureRef((ImTextureID)id), ImVec2(xl, ya), ImVec2(xl + w, yb));
+            break;
+        }
+        case D_TOILE: {
+            const float w = d.part > 0 ? std::min(l, d.part * unite_k(c)) : l;
+            dessiner_toile(c, s, d, ImVec2(xl, ya), ImVec2(xl + w, yb));
+            break;
+        }
         case D_ESPACE: break;
         case D_PROGRES: {
             texte_milieu(c, c.f.texte, 16 * u, xl, ym, kTexte, d.label.c_str());
@@ -1515,14 +1825,25 @@ void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, b
             c.d->AddRectFilled(p0, p1, rvb(0x0A1A11), 6 * u);
             c.d->AddRectFilled(p0, ImVec2(p0.x + 4 * u, p1.y), d.ton ? couleur_ton(d.ton) : kVertFonce, 2 * u);
             c.d->AddRect(p0, p1, foc ? kVert : kTrait, 6 * u, 0, foc ? 2 * trait : trait);
-            texte_milieu(c, c.f.gras, 17 * u, p0.x + 16 * u, p0.y + 17 * u, texte_col, d.label.c_str());
-            if (!d.sous.empty()) paragraphe(c, c.f.texte, 14 * u, ImVec2(p0.x + 16 * u, p0.y + 30 * u), kTexte, d.sous.c_str(), l - 28 * u);
+            float xt = p0.x + 16 * u;   // le titre et le texte, après l'icône
+            if (a_icone(s, d.icone)) {
+                dessiner_icone(c, s, d.icone, ImVec2(xt, p0.y + 8 * u), 28 * u);
+                xt += 38 * u;
+            }
+            texte_milieu(c, c.f.gras, 17 * u, xt, p0.y + 17 * u, texte_col, d.label.c_str());
+            if (!d.sous.empty()) paragraphe(c, c.f.texte, 14 * u, ImVec2(xt, p0.y + 30 * u), kTexte, d.sous.c_str(), l - 12 * u - (xt - p0.x));
             break;
         }
         case D_ELEMENT: {
             const float yt = d.sous.empty() ? ym : ya + 20 * u;
-            texte_milieu(c, c.f.texte, px, xl, yt, texte_col, d.label.c_str());
-            if (!d.sous.empty()) texte_milieu(c, c.f.texte, 14 * u, xl, ya + 42 * u, kGris, d.sous.c_str());
+            float xt = xl;   // le titre, après l'icône
+            if (a_icone(s, d.icone)) {
+                const float ti = (d.sous.empty() ? 28 : 38) * u;
+                dessiner_icone(c, s, d.icone, ImVec2(xl, ym - ti * 0.5f), ti);
+                xt += ti + 10 * u;
+            }
+            texte_milieu(c, c.f.texte, px, xt, yt, texte_col, d.label.c_str());
+            if (!d.sous.empty()) texte_milieu(c, c.f.texte, 14 * u, xt, ya + 42 * u, kGris, d.sous.c_str());
             float x = xr;
             for (int k = (int)d.noms.size() - 1; k >= 0; k--) {   // ses actions, à droite
                 const bool sel = foc && s.etat.sous_focus == k + 1;
@@ -1537,7 +1858,7 @@ void dessiner_descs(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide, b
                 texte_milieu_droite(c, c.f.gras, 15 * u, x - 6 * u, yt, d.ton == SAR_UI_TONE_DIM ? kGris : d.ton ? couleur_ton(d.ton) : kVertPale,
                                     d.detail.c_str());
             if (d.badge > 0 || d.badge == SAR_UI_BADGE_DOT) {
-                const float bx0 = xl + taille_de(c.f.texte, px, d.label.c_str()).x + 10 * u;
+                const float bx0 = xt + taille_de(c.f.texte, px, d.label.c_str()).x + 10 * u;
                 if (d.badge > 0) {
                     const std::string n = d.badge > 99 ? "99+" : std::to_string(d.badge);
                     const float w = std::max(20 * u, taille_de(c.f.gras, 12 * u, n.c_str()).x + 10 * u);
@@ -1630,24 +1951,245 @@ void dessiner_surface(Ctx& c, Surface& s, ImVec2 a, ImVec2 b, std::string* aide)
     dessiner_descs(c, s, ImVec2(a.x + lb, a.y), b, s.etat.dans_nav ? nullptr : aide, !s.etat.dans_nav);
 }
 
+// ---- saisie d'une ligne de texte : le clavier du PC (caractere) et le clavier à l'écran (manette, souris, toucher)
+// un caractère de plus dans le tampon, d'après les drapeaux de la ligne (SAR_INPUT_*) ; 8 : retour arrière
+void inserer(const Desc& d, uint32_t cp) {
+    if (cp == 8) {   // le dernier caractère entier
+        while (!g_saisie_tampon.empty() && ((unsigned char)g_saisie_tampon.back() & 0xC0) == 0x80) g_saisie_tampon.pop_back();
+        if (!g_saisie_tampon.empty()) g_saisie_tampon.pop_back();
+        return;
+    }
+    if (cp < 0x20 || cp == 0x7F || cp > 0x10FFFF) return;
+    if ((d.drapeaux & SAR_INPUT_DIGITS) && !(cp >= '0' && cp <= '9')) return;
+    if ((d.drapeaux & SAR_INPUT_CODE) && cp >= 'a' && cp <= 'z') cp -= 32;
+    if ((d.drapeaux & SAR_INPUT_CODE) && !((cp >= 'A' && cp <= 'Z') || (cp >= '0' && cp <= '9'))) return;
+    if ((d.drapeaux & SAR_INPUT_NAME) && !((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || (cp >= '0' && cp <= '9') || cp == '_' || cp == '-'))
+        return;
+    int n = 0;
+    for (unsigned char ch_ : g_saisie_tampon) n += (ch_ & 0xC0) != 0x80;
+    if (n >= d.courant) return;   // max_chars, ou la place du tampon
+    char u8[5] = {};
+    if (cp < 0x80) u8[0] = (char)cp;
+    else if (cp < 0x800) u8[0] = (char)(0xC0 | cp >> 6), u8[1] = (char)(0x80 | (cp & 63));
+    else if (cp < 0x10000) u8[0] = (char)(0xE0 | cp >> 12), u8[1] = (char)(0x80 | ((cp >> 6) & 63)), u8[2] = (char)(0x80 | (cp & 63));
+    else u8[0] = (char)(0xF0 | cp >> 18), u8[1] = (char)(0x80 | ((cp >> 12) & 63)), u8[2] = (char)(0x80 | ((cp >> 6) & 63)), u8[3] = (char)(0x80 | (cp & 63));
+    if (g_saisie_tampon.size() + strlen(u8) > 255) return;
+    g_saisie_tampon += u8;
+}
+int caracteres(const std::string& t) {
+    int n = 0;
+    for (unsigned char ch_ : t) n += (ch_ & 0xC0) != 0x80;
+    return n;
+}
+// le texte saisi devient la valeur de la ligne (rendue au build suivant) ; faux tant que min_chars n'est pas atteint
+bool saisie_finir(Surface& s) {
+    const int f = index_focus(s);
+    if (f < 0) {
+        g_saisie = false;
+        return true;
+    }
+    Desc& d = s.descs[f];
+    if (caracteres(g_saisie_tampon) < d.badge) return false;   // min_chars
+    Valeur v;
+    v.s = g_saisie_tampon;
+    changer(s, d, v);
+    g_saisie = false;
+    return true;
+}
+
+// Le clavier à l'écran : en bas de l'image tant qu'une ligne de texte est saisie, ses touches d'après les drapeaux de
+// la ligne (des chiffres seuls pour DIGITS, des capitales pour CODE, lettres chiffres _ - pour NAME, sinon tout, avec
+// Maj et une page de signes). Le clavier du PC tape en même temps ; Entrée valide, Échap annule.
+enum ToucheGenre { TG_CAR, TG_MAJ, TG_PAGE, TG_ESPACE, TG_EFFACER, TG_OK };
+struct Touche {
+    ToucheGenre genre;
+    std::string t;     // TG_CAR : le caractère (UTF-8), sinon le nom
+    float poids = 1;   // largeur, en touches
+};
+bool g_clavier_maj = false;   // Maj : capitales (une lettre puis retour en minuscules, comme un téléphone)
+int g_clavier_page = 0;       // 0 lettres, 1 signes
+int g_clavier_x = 0, g_clavier_y = 0;
+struct ZoneTouche {
+    ImVec2 a, b;
+    int x, y;
+};
+std::vector<ZoneTouche> g_zones_clavier;
+
+std::vector<std::vector<Touche>> touches_de(uint32_t drapeaux) {
+    std::vector<std::vector<Touche>> r;
+    auto ligne = [&](const char* cars) {
+        std::vector<Touche> l;
+        for (const char* p = cars; *p;) {
+            size_t n = 1;   // un caractère UTF-8 entier
+            while (((unsigned char)p[n] & 0xC0) == 0x80) n++;
+            l.push_back({TG_CAR, std::string(p, n)});
+            p += n;
+        }
+        r.push_back(std::move(l));
+    };
+    const bool chiffres = drapeaux & SAR_INPUT_DIGITS, code = drapeaux & SAR_INPUT_CODE, nom = drapeaux & SAR_INPUT_NAME;
+    if (chiffres) {
+        ligne("123"), ligne("456"), ligne("789"), ligne("0");
+    } else if (code) {
+        ligne("1234567890"), ligne("QWERTYUIOP"), ligne("ASDFGHJKL"), ligne("ZXCVBNM");
+    } else if (g_clavier_page == 1 && !nom) {
+        ligne("1234567890"), ligne("!@#$%&*()+"), ligne("-_=/\\:;\"'?"), ligne("[]{}<>|~,.");
+    } else {
+        const bool maj = g_clavier_maj;
+        ligne("1234567890");
+        ligne(maj ? "QWERTYUIOP" : "qwertyuiop");
+        ligne(maj ? "ASDFGHJKL" : "asdfghjkl");
+        ligne(nom ? (maj ? "ZXCVBNM_-" : "zxcvbnm_-") : maj ? "ZXCVBNM,." : "zxcvbnm,.");
+    }
+    std::vector<Touche> bas;
+    if (!chiffres && !code && (g_clavier_page == 0 || nom)) bas.push_back({TG_MAJ, T("Shift", "Maj"), 1.5f});
+    if (!chiffres && !code && !nom) bas.push_back({TG_PAGE, g_clavier_page ? "ABC" : "?123", 1.5f});
+    if (!chiffres && !code && !nom) bas.push_back({TG_ESPACE, T("Space", "Espace"), 4});
+    bas.push_back({TG_EFFACER, T("Delete", "Effacer"), 2});
+    bas.push_back({TG_OK, T("OK", "OK"), 2});
+    r.push_back(std::move(bas));
+    return r;
+}
+void clavier_presser(Surface& s, const Touche& t) {
+    const int f = index_focus(s);
+    if (f < 0) return;
+    const Desc& d = s.descs[f];
+    switch (t.genre) {
+    case TG_CAR: {
+        uint32_t cp = (unsigned char)t.t[0];   // un caractère d'ici : ASCII
+        inserer(d, cp);
+        if (g_clavier_maj && cp >= 'A' && cp <= 'Z') g_clavier_maj = false;
+        break;
+    }
+    case TG_MAJ: g_clavier_maj = !g_clavier_maj; break;
+    case TG_PAGE: g_clavier_page = 1 - g_clavier_page; break;
+    case TG_ESPACE: inserer(d, ' '); break;
+    case TG_EFFACER: inserer(d, 8); break;
+    case TG_OK: saisie_finir(s); break;
+    }
+}
+void agir_clavier(Surface& s, menu::mods::Act a) {
+    using menu::mods::Act;
+    const int f = index_focus(s);
+    if (f < 0) {
+        g_saisie = false;
+        return;
+    }
+    const auto t = touches_de(s.descs[f].drapeaux);
+    g_clavier_y = std::clamp(g_clavier_y, 0, (int)t.size() - 1);
+    g_clavier_x = std::clamp(g_clavier_x, 0, (int)t[g_clavier_y].size() - 1);
+    // d'une ligne à l'autre : la touche à la même place, en proportion de la largeur
+    auto changer_ligne = [&](int y) {
+        auto centre = [&](int yy, int x) {
+            float avant = 0, total = 0;
+            for (int k = 0; k < (int)t[yy].size(); k++) total += t[yy][k].poids;
+            for (int k = 0; k < x; k++) avant += t[yy][k].poids;
+            return (avant + t[yy][x].poids * 0.5f) / total;
+        };
+        const float c0 = centre(g_clavier_y, g_clavier_x);
+        int meilleur = 0;
+        for (int k = 0; k < (int)t[y].size(); k++)
+            if (std::fabs(centre(y, k) - c0) < std::fabs(centre(y, meilleur) - c0)) meilleur = k;
+        g_clavier_y = y, g_clavier_x = meilleur;
+    };
+    switch (a) {
+    case Act::HAUT: changer_ligne((g_clavier_y + (int)t.size() - 1) % (int)t.size()); break;
+    case Act::BAS: changer_ligne((g_clavier_y + 1) % (int)t.size()); break;
+    case Act::GAUCHE: g_clavier_x = (g_clavier_x + (int)t[g_clavier_y].size() - 1) % (int)t[g_clavier_y].size(); break;
+    case Act::DROITE: g_clavier_x = (g_clavier_x + 1) % (int)t[g_clavier_y].size(); break;
+    case Act::VALIDER: clavier_presser(s, t[g_clavier_y][g_clavier_x]); break;
+    case Act::RETOUR: g_saisie = false; break;
+    }
+}
+// la saisie commence : le clavier à l'écran repart de ses lettres, la touche OK choisie quand le texte est déjà là
+void saisie_debut(const Desc& d) {
+    g_saisie = true;
+    g_saisie_tampon = d.valeur;
+    g_clavier_maj = false;
+    g_clavier_page = 0;
+    const auto t = touches_de(d.drapeaux);
+    g_clavier_y = d.valeur.empty() ? 1 % (int)t.size() : (int)t.size() - 1;
+    g_clavier_x = d.valeur.empty() ? 0 : (int)t.back().size() - 1;
+}
+void dessiner_clavier(Ctx& c, Surface& s) {
+    g_zones_clavier.clear();
+    const int f = index_focus(s);
+    if (f < 0) return;
+    const Desc& d = s.descs[f];
+    const auto t = touches_de(d.drapeaux);
+    g_clavier_y = std::clamp(g_clavier_y, 0, (int)t.size() - 1);
+    g_clavier_x = std::clamp(g_clavier_x, 0, (int)t[g_clavier_y].size() - 1);
+    const float u = c.s, w = std::min(c.w - 40 * u, 760 * u), ht = 46 * u, ec = 6 * u, bord = 18 * u, hc = 56 * u;
+    const float h = bord + hc + (float)t.size() * (ht + ec) + bord;
+    const ImVec2 a((c.w - w) * 0.5f, c.h - h - 16 * u), b(a.x + w, c.h - 16 * u);
+    ombre(c, a, b, 20 * u, 0.9f);
+    c.d->AddRectFilled(a, b, kFond, 8 * u);
+    c.d->AddRect(a, b, kTrait, 8 * u, 0, std::max(1.0f, u));
+    // en tête : le nom de la ligne, le texte saisi avec le curseur, la règle et le compte
+    texte_milieu(c, c.f.gras, 15 * u, a.x + bord, a.y + bord + 8 * u, kVert, d.label.c_str());
+    std::string compte = std::to_string(caracteres(g_saisie_tampon)) + " / " + std::to_string(d.courant);
+    if (!d.aide.empty()) compte = d.aide + "   " + compte;
+    texte_milieu_droite(c, c.f.texte, 13 * u, b.x - bord, a.y + bord + 8 * u, caracteres(g_saisie_tampon) < d.badge ? kAmbre : kGris,
+                        compte.c_str());
+    std::string vu = g_saisie_tampon;
+    if (d.drapeaux & SAR_INPUT_PASSWORD) {
+        vu.clear();
+        for (int k = caracteres(g_saisie_tampon); k > 0; k--) vu += "\xE2\x80\xA2";   // •
+    }
+    const ImVec2 c0(a.x + bord, a.y + bord + 20 * u), c1(b.x - bord, a.y + bord + hc - 4 * u);
+    c.d->AddRectFilled(c0, c1, rvb(0x020503), 4 * u);
+    c.d->AddRect(c0, c1, kVert, 4 * u, 0, std::max(1.0f, u));
+    c.d->PushClipRect(ImVec2(c0.x + 6 * u, c0.y), ImVec2(c1.x - 6 * u, c1.y), true);
+    const float tw = taille_de(c.f.texte, 17 * u, vu.c_str()).x, ym = (c0.y + c1.y) * 0.5f;
+    const float tx0 = std::min(c0.x + 10 * u, c1.x - 14 * u - tw);
+    if (vu.empty() && !d.sous.empty()) texte_milieu(c, c.f.texte, 17 * u, tx0, ym, kGris, d.sous.c_str());
+    else texte_milieu(c, c.f.texte, 17 * u, tx0, ym, kBlanc, vu.c_str());
+    if (std::fmod(ImGui::GetTime(), 1.0) < 0.6) c.d->AddLine(ImVec2(tx0 + tw + 2 * u, ym - 10 * u), ImVec2(tx0 + tw + 2 * u, ym + 10 * u), kVert, std::max(1.0f, u));
+    c.d->PopClipRect();
+    // les touches
+    float y = a.y + bord + hc + ec;
+    const float lw = w - 2 * bord;
+    for (int ly = 0; ly < (int)t.size(); ly++) {
+        float total = 0;
+        for (const Touche& k : t[ly]) total += k.poids;
+        const float unite = std::min((lw + ec) / 10.0f, (lw + ec) / total);   // une touche ordinaire, avec son écart
+        float x = a.x + (w - unite * total + ec) * 0.5f;
+        for (int lx = 0; lx < (int)t[ly].size(); lx++) {
+            const Touche& k = t[ly][lx];
+            const ImVec2 p0(x, y), p1(x + unite * k.poids - ec, y + ht);
+            const bool sel = lx == g_clavier_x && ly == g_clavier_y;
+            const bool actif = (k.genre == TG_MAJ && g_clavier_maj) || (k.genre == TG_OK && caracteres(g_saisie_tampon) >= d.badge);
+            const ImU32 fond = sel ? kVertFonce : k.genre == TG_OK && actif ? rvb(0x15402A) : k.genre == TG_CAR ? rvb(0x0C1F14) : rvb(0x081610);
+            c.d->AddRectFilled(p0, p1, fond, 5 * u);
+            c.d->AddRect(p0, p1, sel ? kVert : actif ? kVertPale : kTrait, 5 * u, 0, sel ? 2 * u : std::max(1.0f, u));
+            texte_milieu_centre(c, k.genre == TG_CAR ? c.f.texte : c.f.gras, k.genre == TG_CAR ? 20 * u : 15 * u, (p0.x + p1.x) * 0.5f,
+                                (p0.y + p1.y) * 0.5f, sel ? kBlanc : k.genre == TG_OK && !actif ? kEteint : kTexte, k.t.c_str());
+            g_zones_clavier.push_back({p0, p1, lx, ly});
+            x += unite * k.poids;
+        }
+        y += ht + ec;
+    }
+}
+bool clic_clavier(Surface& s, float x, float y) {
+    for (const ZoneTouche& z : g_zones_clavier)
+        if (x >= z.a.x && x < z.b.x && y >= z.a.y && y < z.b.y) {
+            const int f = index_focus(s);
+            if (f < 0) return true;
+            const auto t = touches_de(s.descs[f].drapeaux);
+            if (z.y < (int)t.size() && z.x < (int)t[z.y].size()) {
+                g_clavier_x = z.x, g_clavier_y = z.y;
+                clavier_presser(s, t[z.y][z.x]);
+            }
+            return true;
+        }
+    return false;
+}
+
 // ---- entrées dans une surface ; faux : Retour sans rien à défaire (la surface se ferme)
 bool agir_surface(Surface& s, menu::mods::Act a) {
     using menu::mods::Act;
-    if (g_saisie) {
-        const int f = index_focus(s);
-        if (a == Act::VALIDER && f >= 0) {
-            Desc& d = s.descs[f];
-            int n = 0;
-            for (unsigned char ch_ : g_saisie_tampon) n += (ch_ & 0xC0) != 0x80;
-            if (n >= d.badge) {   // min_chars
-                Valeur v;
-                v.s = g_saisie_tampon;
-                changer(s, d, v);
-                g_saisie = false;
-            }
-        } else if (a == Act::RETOUR) {
-            g_saisie = false;
-        }
+    if (g_saisie) {   // le clavier à l'écran : les directions choisissent une touche, Valider la presse, Retour annule
+        agir_clavier(s, a);
         return true;
     }
     if (s.etat.question) {   // la question d'un build
@@ -1802,18 +2344,36 @@ bool presser(size_t i) {
         std::lock_guard<std::mutex> lk(g_mx);
         g_ouvertures.push_back({n.g, n.page});
     }
-    if (n.activer) n.activer(n.user);
+    if (n.activer) sous_garde(n.g, "toast activate", [&] { n.activer(n.user); });
     return true;
 }
 
 // ---- demandes des greffons (open, popup) traitées sur le fil qui présente
 void traiter_demandes() {
     std::vector<std::pair<int, std::string>> ouv, surg;
+    std::vector<int> pannes;
+    int onglet = -2;   // la place de l'onglet ouvert parmi ceux montrés : -1 s'il n'y est plus
     {
         std::lock_guard<std::mutex> lk(g_mx);
         ouv.swap(g_ouvertures);
         surg.swap(g_surgissantes);
+        pannes.swap(g_pannes);
+        if (g_onglet >= 0) {
+            const auto v = onglets_tries();
+            onglet = -1;
+            for (int k = 0; k < (int)v.size(); k++)
+                if (v[k].g == g_onglet_cle.first && v[k].id == g_onglet_cle.second) onglet = k;
+        }
     }
+    // un greffon en panne : ses surfaces s'en vont (son onglet aussi, ci-dessous)
+    for (int g : pannes) {
+        if (g_surg && g_surg->g == g) g_surg.reset(), g_surg_seule = false;
+        for (size_t i = g_pile.size(); i-- > 1;)
+            if (g_pile[i].g == g) g_pile.erase(g_pile.begin() + (long)i);
+        g_saisie = false;
+    }
+    if (onglet == -1) menu::mods::ouvrir_onglet(-1);   // l'onglet ouvert a été retiré : l'onglet Mods
+    else if (onglet >= 0) g_onglet = onglet;
     for (auto& [g, page] : surg) {
         if (page.empty()) {
             if (g_surg && g_surg->g == g) g_surg.reset(), g_surg_seule = false;
@@ -1861,7 +2421,7 @@ void repondre_file(int choix) {
     }
     g_q_choix = 0;
     g_q_actif = false;
-    if (q.repondre) q.repondre(q.user, q.id.c_str(), choix);
+    if (q.repondre) sous_garde(q.g, "ask answer", [&] { q.repondre(q.user, q.id.c_str(), choix); });
 }
 
 }  // namespace
@@ -1880,30 +2440,34 @@ const void* ui_extension(int g, const char* nom, uint32_t version) {
 }
 void ui_oublier(int g) {
     if (g < 0 || g >= kMax) return;
-    std::lock_guard<std::mutex> lk(g_mx);
-    Greffe& gr = g_gr[g];
-    gr.ferme = true;
-    gr.pages.clear();
-    gr.navs.clear();
-    gr.documents.clear();
-    for (auto it = g_onglets.begin(); it != g_onglets.end();)
-        if (it->first.first == g) it = g_onglets.erase(it);
-        else ++it;
-    g_notifs.erase(std::remove_if(g_notifs.begin(), g_notifs.end(), [g](const NotifR& n) { return n.g == g; }), g_notifs.end());
-    g_questions.erase(std::remove_if(g_questions.begin(), g_questions.end(), [g](const QuestionR& q) { return q.g == g; }), g_questions.end());
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        g_gr[g].ferme = true;
+        effacer_inscriptions(g);
+    }
+    detruire_textures(g);
 }
 void ui_fermer_tout() {
-    std::vector<std::pair<void (*)(void*), void*>> rappels;
+    struct R {
+        int g;
+        void (*f)(void*);
+        void* u;
+    };
+    std::vector<R> rappels;
     {
         std::lock_guard<std::mutex> lk(g_mx);
         for (int g = 0; g < kMax; g++) {
             Greffe& gr = g_gr[g];
-            if (gr.ui && !gr.ferme && gr.a_la_fermeture) rappels.push_back({gr.a_la_fermeture, gr.fermeture_user});
+            if (gr.ui && !gr.ferme && gr.a_la_fermeture) rappels.push_back({g, gr.a_la_fermeture, gr.fermeture_user});
             gr.a_la_fermeture = nullptr;
             gr.ferme = gr.ui ? true : gr.ferme;
         }
     }
-    for (auto& [f, u] : rappels) f(u);
+    for (R& r : rappels) {   // sous garde, sans les suites d'une panne : le jeu se termine
+        FauteGardee f;
+        if (!garde_executer([](void* p) { ((R*)p)->f(((R*)p)->u); }, &r, &f))
+            journal(r.g, "ui: %s at %s in its on_close callback", nom_faute(f.code), lieu_hote(f.adresse).c_str());
+    }
 }
 
 // ======================================================================== interface pour menu.cpp
@@ -1934,11 +2498,14 @@ void ouvrir_onglet(int k) {
     g_pile.clear();
     g_saisie = false;
     g_onglet = k;
+    g_onglet_cle = {-1, ""};
     Surface s;
     if (k >= 0) {
         std::lock_guard<std::mutex> lk(g_mx);
         const auto v = onglets_tries();
+        if (k >= (int)v.size()) g_onglet = -1;   // (plus là : l'onglet Mods)
         if (k < (int)v.size()) {
+            g_onglet_cle = {v[k].g, v[k].id};
             s.g = v[k].g;
             if (!v[k].page.empty()) s.page = v[k].page;
             else s.onglet = v[k].id;
@@ -1946,6 +2513,7 @@ void ouvrir_onglet(int k) {
     }
     g_pile.push_back(std::move(s));
 }
+int onglet_ouvert() { return g_onglet; }
 bool agir(Act a) {
     if (g_pile.empty()) ouvrir_onglet(g_onglet);
     Surface& s = g_pile.back();
@@ -1980,28 +2548,11 @@ void caractere(uint32_t cp) {
     if (!s) return;
     const int f = index_focus(*s);
     if (f < 0) return;
-    const Desc& d = s->descs[f];
-    if (cp == 8) {   // retour arrière : le dernier caractère entier
-        while (!g_saisie_tampon.empty() && ((unsigned char)g_saisie_tampon.back() & 0xC0) == 0x80) g_saisie_tampon.pop_back();
-        if (!g_saisie_tampon.empty()) g_saisie_tampon.pop_back();
-        return;
-    }
-    if (cp < 0x20 || cp == 0x7F) return;
-    if ((d.drapeaux & SAR_INPUT_DIGITS) && !(cp >= '0' && cp <= '9')) return;
-    if ((d.drapeaux & SAR_INPUT_CODE) && cp >= 'a' && cp <= 'z') cp -= 32;
-    if ((d.drapeaux & SAR_INPUT_CODE) && !((cp >= 'A' && cp <= 'Z') || (cp >= '0' && cp <= '9'))) return;
-    if ((d.drapeaux & SAR_INPUT_NAME) && !((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || (cp >= '0' && cp <= '9') || cp == '_' || cp == '-'))
-        return;
-    int n = 0;
-    for (unsigned char ch_ : g_saisie_tampon) n += (ch_ & 0xC0) != 0x80;
-    if (n >= d.courant) return;   // max_chars, ou la place du tampon
-    char u8[5] = {};
-    if (cp < 0x80) u8[0] = (char)cp;
-    else if (cp < 0x800) u8[0] = (char)(0xC0 | cp >> 6), u8[1] = (char)(0x80 | (cp & 63));
-    else if (cp < 0x10000) u8[0] = (char)(0xE0 | cp >> 12), u8[1] = (char)(0x80 | ((cp >> 6) & 63)), u8[2] = (char)(0x80 | (cp & 63));
-    else u8[0] = (char)(0xF0 | cp >> 18), u8[1] = (char)(0x80 | ((cp >> 12) & 63)), u8[2] = (char)(0x80 | ((cp >> 6) & 63)), u8[3] = (char)(0x80 | (cp & 63));
-    if (g_saisie_tampon.size() + strlen(u8) > 255) return;
-    g_saisie_tampon += u8;
+    inserer(s->descs[f], cp);
+}
+void saisie_valider() {
+    if (!g_saisie) return;
+    if (Surface* s = surface_active()) saisie_finir(*s);
 }
 void survol(float x, float y) {
     if (g_saisie) return;
@@ -2016,6 +2567,8 @@ void survol(float x, float y) {
         }
 }
 bool clic(float x, float y) {
+    if (g_saisie)   // le clavier à l'écran d'abord
+        if (Surface* s = surface_active(); s && clic_clavier(*s, x, y)) return true;
     for (const Zone& z : g_zones)
         if (z.s && x >= z.a.x && x < z.b.x && y >= z.a.y && y < z.b.y) {
             Surface& s = *z.s;
@@ -2086,6 +2639,8 @@ void agir_modal(Act a) {
     if (!g_pile.empty()) agir_surface(g_pile.back(), a);
 }
 bool clic_modal(float x, float y) {
+    if (g_saisie)
+        if (Surface* s = surface_active(); s && clic_clavier(*s, x, y)) return true;
     for (const Zone& z : g_zones)
         if (z.desc <= -100 && x >= z.a.x && x < z.b.x && y >= z.a.y && y < z.b.y) {
             const int k = -100 - z.desc;
@@ -2109,7 +2664,11 @@ bool clic_modal(float x, float y) {
     }
     return false;
 }
-bool surgissante_seule() { return g_surg && g_surg_seule; }
+bool surgissante_seule() {
+    if (g_surg && g_surg_seule) return true;
+    QuestionR q;   // une question SHOW_NOW en tête de la file, menu fermé
+    return !menu::ouvert() && question_file(&q) && q.maintenant;
+}
 bool a_dessiner() {
     traiter_demandes();
     if (g_surg) return true;
@@ -2148,11 +2707,13 @@ void dessiner_dessus(Ctx& c, bool menu_ouvert) {
     for (Surface& s : g_pile)   // la question d'une page du menu
         if (s.etat.question && menu_ouvert) dessiner_question(c, s.etat.q_titre, s.etat.q_texte, s.etat.q_reponses, s.etat.q_style, s.etat.q_choix);
     QuestionR q;
-    if (question_file(&q) && (menu_ouvert || g_surg)) {
+    if (question_file(&q) && (menu_ouvert || g_surg || (q.maintenant && menu::ouvert()))) {
         const int n = (int)q.reponses.size() + 1;
         if (!g_q_actif) g_q_actif = true, g_q_choix = n - 1;
         dessiner_question(c, q.titre, q.texte, q.reponses, q.style, g_q_choix);
     }
+    if (g_saisie)   // le clavier à l'écran, au-dessus de la page ou de la fenêtre qui a la ligne de texte
+        if (Surface* s = surface_active()) dessiner_clavier(c, *s);
     dessiner_notifications(c);
 }
 bool presser_notification() {

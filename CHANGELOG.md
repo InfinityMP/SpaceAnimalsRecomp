@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.3 — Mods with a controller
+
+1.2.2 was not published on its own: its fix, listed below, is in this version.
+
+- Fixed: when a mod's page asked a question, the focus kept going back to **Cancel**, so no other answer could be
+  chosen. It now stays where you move it.
+- **On-screen keyboard with a controller**, in the game and in the launcher: LB and RB move the text cursor, X (the
+  left face button) deletes, and Start is OK. The keyboard shows these buttons. Letters go in at the cursor. On a PC
+  keyboard, the left and right arrows move the cursor too.
+- In a mod's popup with columns, left and right move between the columns.
+- For mod authors: a `DRAWER` page opened while the menu is closed now comes as a drawer on the right.
 ## 1.2.2 — Tool setup on older Linux Pythons
 
 - Fixed: on Linux, setting up the build tools failed with `TarFile.extract() got an unexpected keyword argument

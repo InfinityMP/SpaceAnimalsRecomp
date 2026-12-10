@@ -2575,8 +2575,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (greffons::saisie()) {   // une ligne de texte d'un mod : Entrée garde le texte, Échap l'annule (WM_CHAR tape)
             if (w == VK_RETURN) greffons::entree();
             else if (w == VK_ESCAPE) greffons::retour();
-            else if (w == VK_LEFT) greffons::saisie_agir(greffons::S_GAUCHE);
-            else if (w == VK_RIGHT) greffons::saisie_agir(greffons::S_DROITE);
+            else if (w == 0x25) greffons::saisie_agir(greffons::S_GAUCHE);   // VK_LEFT
+            else if (w == 0x27) greffons::saisie_agir(greffons::S_DROITE);   // VK_RIGHT
 #ifndef _WIN32
             else if (w == VK_BACK) greffons::caractere(8);   // Windows le donne aussi en WM_CHAR, SDL non
 #endif

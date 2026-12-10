@@ -75,7 +75,7 @@ holds the game back.
 such as the Lenovo Legion Go or ASUS ROG Ally are not tested yet. Feedback is welcome in the
 [Issues](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues).
 
-1. Download `SpaceAnimalsRecomp-1.2.3-windows.zip` from [Releases](https://github.com/anarqz/SpaceAnimalsRecomp/releases).
+1. Download `SpaceAnimalsRecomp-1.2.4-windows.zip` from [Releases](https://github.com/anarqz/SpaceAnimalsRecomp/releases).
    It bundles everything the build and the game need (Python, Clang, GCC, glslang, SDL3, and the FSR and DLSS
    libraries): nothing else to install.
 2. Extract it to a folder you can write to, **not** Program Files, whose path has only Latin characters, for example
@@ -124,10 +124,10 @@ with AVX2, a Vulkan 1.3 driver (Mesa or NVIDIA) and glibc 2.34 or newer (Ubuntu 
 Fedora 35 or newer). It has been tried on Linux Mint (X11, NVIDIA and AMD), and by Elenedeath on the Steam Deck.
 Wayland hasn't been tried yet.
 
-1. Download `SpaceAnimalsRecomp-1.2.3-x86_64.AppImage` from
+1. Download `SpaceAnimalsRecomp-1.2.4-x86_64.AppImage` from
    [Releases](https://github.com/anarqz/SpaceAnimalsRecomp/releases), make it executable
-   (`chmod +x SpaceAnimalsRecomp-1.2.3-x86_64.AppImage`) and run it. On Debian, Ubuntu or Mint you can install the
-   `.deb` instead (`sudo apt install ./spaceanimalsrecomp_1.2.3_amd64.deb`), then start **StarFox Remake [recompiled]**
+   (`chmod +x SpaceAnimalsRecomp-1.2.4-x86_64.AppImage`) and run it. On Debian, Ubuntu or Mint you can install the
+   `.deb` instead (`sudo apt install ./spaceanimalsrecomp_1.2.4_amd64.deb`), then start **StarFox Remake [recompiled]**
    from the applications menu, or run `spaceanimalsrecomp`.
 2. Choose your copy and build the game, as on Windows. It can take longer than on Windows (about 45 minutes on a
    6-core laptop).

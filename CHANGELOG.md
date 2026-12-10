@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4 — Ready for a new address
+
+- This project may move from `anarqz` to `InfinityMP` on GitHub. The launcher now accepts updates from both addresses,
+  so they keep arriving after a move. Update to this version before then: the launchers of 1.2.1 to 1.2.3 only accept
+  updates from `anarqz`, and would need one install by hand.
+
 ## 1.2.3 — Mods with a controller
 
 1.2.2 was not published on its own: its fix, listed below, is in this version.

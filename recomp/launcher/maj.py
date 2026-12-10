@@ -19,13 +19,17 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
 # les releases du fork anarqz (1.2.1) : le dépôt officiel ne publie pas ces changements pour l'instant
-DEPOT = "anarqz/SpaceAnimalsRecomp"
-API = f"https://api.github.com/repos/{DEPOT}/releases/latest"
-TELECHARGEMENTS = f"https://github.com/{DEPOT}/releases/download/"
+# Le fork peut passer chez InfinityMP : les deux adresses sont acceptées. Après un transfert, GitHub redirige l'ancienne
+# adresse de l'API (urllib suit), mais les archives de la réponse portent la nouvelle ; la seconde n'est interrogée que
+# si la première n'existe plus.
+DEPOTS = ("anarqz/SpaceAnimalsRecomp", "InfinityMP/SpaceAnimalsRecomp")
+API = "https://api.github.com/repos/{}/releases/latest"
+TELECHARGEMENTS = tuple(f"https://github.com/{d}/releases/download/".lower() for d in DEPOTS)
 AGENT = "SpaceAnimalsRecomp-launcher"
 SUFFIXE = "-update.zip"
 RACINE_DEFAUT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -60,8 +64,18 @@ def lire_json(url, delai):
         return json.loads(r.read().decode("utf-8"))
 
 
+def du_fork(url):
+    return url.lower().startswith(TELECHARGEMENTS)
+
+
 def derniere_release(delai=15):
-    rel = lire_json(API, delai)
+    for i, depot in enumerate(DEPOTS):
+        try:
+            rel = lire_json(API.format(depot), delai)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or i == len(DEPOTS) - 1:
+                raise
     if not isinstance(rel, dict) or "tag_name" not in rel:
         raise Echec("unexpected response from GitHub")
     return rel
@@ -71,7 +85,7 @@ def asset_maj(rel):
     for a in rel.get("assets", []):
         nom = a.get("name", "")
         url = a.get("browser_download_url", "")
-        if nom.endswith(SUFFIXE) and url.startswith(TELECHARGEMENTS):
+        if nom.endswith(SUFFIXE) and du_fork(url):
             return a
     return None
 
@@ -82,7 +96,7 @@ def empreinte_attendue(rel, a):
     if d.startswith("sha256:") and len(d) == 71:
         return d[7:].lower()
     for b in rel.get("assets", []):
-        if b.get("name") == "SHA256SUMS.txt" and b.get("browser_download_url", "").startswith(TELECHARGEMENTS):
+        if b.get("name") == "SHA256SUMS.txt" and du_fork(b.get("browser_download_url", "")):
             req = urllib.request.Request(b["browser_download_url"], headers={"User-Agent": AGENT})
             with urllib.request.urlopen(req, timeout=30) as r:
                 for ligne in r.read().decode("utf-8", "replace").splitlines():

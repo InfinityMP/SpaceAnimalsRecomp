@@ -283,8 +283,8 @@ def sources(app):
     for f in ("recomp.py", "build.py", "plateforme.py", "fullbuild.py", "link.py", "hooks.txt", "lots.txt", "VERSION"):
         paquet.copier(os.path.join(RECOMP, f), os.path.join(r, f))
     paquet.copier_arbre(os.path.join(RECOMP, "a64"), os.path.join(r, "a64"), (".py",))
-    paquet.copier_arbre(os.path.join(RECOMP, "runtime"), os.path.join(r, "runtime"),
-                        (".cpp", ".h", ".hpp", ".c", ".inl", ".comp", ".py", ".md", ".txt"))
+    paquet.copier_arbre(os.path.join(RECOMP, "runtime"), os.path.join(r, "runtime"), paquet.SOURCES_RUNTIME)
+    paquet.controler_inclus(os.path.join(r, "runtime"))
     for f in os.listdir(os.path.join(RECOMP, "shaders")):
         if f.endswith(".py"):
             paquet.copier(os.path.join(RECOMP, "shaders", f), os.path.join(r, "shaders", f))

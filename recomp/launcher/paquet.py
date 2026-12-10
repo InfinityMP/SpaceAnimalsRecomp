@@ -40,6 +40,7 @@ Le joueur fournit sa propre copie (.nup) ; tout ce qui en dérive est produit su
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import sys
 import zipfile
@@ -238,6 +239,29 @@ def copier(src, dst):
     shutil.copy2(src, dst)
 
 
+# .inc : tables de textes du menu (runtime/os/langues), incluses par textes_runtime.cpp. Absentes des paquets 1.2.1 à
+# 1.2.3 : l'édition de liens échouait chez le joueur (« langues/ja.inc: No such file or directory »).
+SOURCES_RUNTIME = (".cpp", ".h", ".hpp", ".c", ".inl", ".inc", ".comp", ".py", ".md", ".txt")
+
+
+def controler_inclus(runtime):
+    """Chaque fichier que nos sources incluent entre guillemets (hors third_party) est dans le paquet."""
+    noms, manque = set(), []
+    for _, _, fichiers in os.walk(runtime):
+        noms.update(fichiers)
+    for racine, dossiers, fichiers in os.walk(runtime):
+        dossiers[:] = [d for d in dossiers if d != "third_party"]
+        for f in fichiers:
+            if not f.endswith((".cpp", ".h", ".hpp", ".c", ".inl", ".inc")):
+                continue
+            with open(os.path.join(racine, f), encoding="utf-8", errors="replace") as fp:
+                for inclus in re.findall(r'^\s*#\s*include\s+"([^"]+)"', fp.read(), re.M):
+                    if inclus.rsplit("/", 1)[-1] not in noms:
+                        manque.append(f"{f} : {inclus}")
+    if manque:
+        sys.exit("fichiers inclus absents du paquet :\n  " + "\n  ".join(sorted(manque)))
+
+
 def copier_arbre(src, dst, extensions=None):
     for racine, dossiers, fichiers in os.walk(src):
         dossiers[:] = [d for d in dossiers if d not in EXCLUS_DOSSIERS]
@@ -295,8 +319,8 @@ def main():
     for f in ("recomp.py", "build.py", "plateforme.py", "fullbuild.py", "link.py", "hooks.txt", "lots.txt", "VERSION"):
         copier(os.path.join(RECOMP, f), os.path.join(r, f))
     copier_arbre(os.path.join(RECOMP, "a64"), os.path.join(r, "a64"), (".py",))
-    copier_arbre(os.path.join(RECOMP, "runtime"), os.path.join(r, "runtime"), (".cpp", ".h", ".hpp", ".c", ".inl", ".comp",
-                                                                            ".py", ".md", ".txt"))
+    copier_arbre(os.path.join(RECOMP, "runtime"), os.path.join(r, "runtime"), SOURCES_RUNTIME)
+    controler_inclus(os.path.join(r, "runtime"))
     for f in os.listdir(os.path.join(RECOMP, "shaders")):
         if f.endswith(".py"):
             copier(os.path.join(RECOMP, "shaders", f), os.path.join(r, "shaders", f))

@@ -1,7 +1,9 @@
 # Changelog
 
-## 1.2.4 — Ready for a new address
+## 1.2.4 — The game builds again
 
+- Fixed: building the game stopped with `langues/ja.inc: No such file or directory`. The packages of 1.2.1 to 1.2.3 were
+  missing the menu's translation files. They are back, and a package that misses a source file can no longer be made.
 - This project may move from `anarqz` to `InfinityMP` on GitHub. The launcher now accepts updates from both addresses,
   so they keep arriving after a move. Update to this version before then: the launchers of 1.2.1 to 1.2.3 only accept
   updates from `anarqz`, and would need one install by hand.

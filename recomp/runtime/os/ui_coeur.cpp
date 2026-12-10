@@ -1151,7 +1151,7 @@ int b_ask(const SarUiBuilder* b, const char* id, const char* titre, const char* 
     if (c->question) return 0;   // une seule par build : la première
     c->question = true;
     Etat& e = *c->e;
-    if (!e.question || e.q_id != id) e.q_choix = n;   // le focus commence sur Annuler
+    if (e.q_id != couper(id, 63)) e.q_choix = n;   // le focus commence sur Annuler, puis reste où le joueur l'a mis
     e.question = true;
     e.q_id = couper(id, 63);
     e.q_titre = tx(b, titre);
@@ -1279,6 +1279,35 @@ void deplacer_focus(Surface& s, int sens) {
     s.etat.focus = s.descs[f[k]].id;
     s.etat.sous_focus = 0;
 }
+// Gauche ou droite entre des colonnes (SarUiBuilder.column) : le focus passe à la colonne voisine du même groupe qui a
+// quelque chose à choisir, au même rang si elle l'a, sinon à son dernier. false : pas de colonne de ce côté.
+bool changer_colonne(Surface& s, int sens) {
+    const int cur = index_focus(s);
+    if (cur < 0) return false;
+    std::map<int, std::vector<int>> cols;   // du groupe de cur : la colonne → ses descripteurs à choisir, dans l'ordre
+    int col = 0, la_col = 0;                // 0 : hors des colonnes
+    for (int i = 0; i < (int)s.descs.size(); i++) {
+        if (s.descs[i].g == D_FIN_COLONNES) {
+            if (la_col) break;              // le groupe de cur est fini
+            cols.clear();
+            col = 0;
+        } else if (s.descs[i].g == D_COLONNE) {
+            col++;
+        } else if (col && s.descs[i].focalisable()) {
+            cols[col].push_back(i);
+            if (i == cur) la_col = col;
+        }
+    }
+    if (!la_col) return false;
+    const std::vector<int>& ici = cols[la_col];
+    const size_t rang = (size_t)(std::find(ici.begin(), ici.end(), cur) - ici.begin());
+    auto it = cols.find(la_col);
+    if (sens > 0 ? ++it == cols.end() : it == cols.begin()) return false;
+    if (sens < 0) --it;
+    s.etat.focus = s.descs[it->second[std::min(rang, it->second.size() - 1)]].id;
+    s.etat.sous_focus = 0;
+    return true;
+}
 
 // une valeur changée par le joueur : rendue au prochain build par sa ligne
 void changer(Surface& s, const Desc& d, const Valeur& v) {
@@ -1373,9 +1402,12 @@ std::vector<Bloc> blocs_de(const std::string& doc) {
 // ---- saisie d'une ligne de texte : le clavier du PC (caractere) et le clavier à l'écran (manette, souris, toucher)
 // un caractère de plus dans le tampon, d'après les drapeaux de la ligne (SAR_INPUT_*) ; 8 : retour arrière
 void inserer(const Desc& d, uint32_t cp) {
-    if (cp == 8) {   // le dernier caractère entier
-        while (!g_saisie_tampon.empty() && ((unsigned char)g_saisie_tampon.back() & 0xC0) == 0x80) g_saisie_tampon.pop_back();
-        if (!g_saisie_tampon.empty()) g_saisie_tampon.pop_back();
+    g_saisie_pos = std::clamp(g_saisie_pos, 0, caracteres(g_saisie_tampon));
+    if (cp == 8) {   // le caractère entier avant le curseur
+        if (!g_saisie_pos) return;
+        const size_t o = octet_de(g_saisie_tampon, g_saisie_pos - 1);
+        g_saisie_tampon.erase(o, octet_de(g_saisie_tampon, g_saisie_pos) - o);
+        g_saisie_pos--;
         return;
     }
     if (cp < 0x20 || cp == 0x7F || cp > 0x10FFFF) return;
@@ -1393,12 +1425,28 @@ void inserer(const Desc& d, uint32_t cp) {
     else if (cp < 0x10000) u8[0] = (char)(0xE0 | cp >> 12), u8[1] = (char)(0x80 | ((cp >> 6) & 63)), u8[2] = (char)(0x80 | (cp & 63));
     else u8[0] = (char)(0xF0 | cp >> 18), u8[1] = (char)(0x80 | ((cp >> 12) & 63)), u8[2] = (char)(0x80 | ((cp >> 6) & 63)), u8[3] = (char)(0x80 | (cp & 63));
     if (g_saisie_tampon.size() + strlen(u8) > 255) return;
-    g_saisie_tampon += u8;
+    g_saisie_tampon.insert(octet_de(g_saisie_tampon, g_saisie_pos), u8);
+    g_saisie_pos++;
 }
 int caracteres(const std::string& t) {
     int n = 0;
     for (unsigned char ch_ : t) n += (ch_ & 0xC0) != 0x80;
     return n;
+}
+size_t octet_de(const std::string& t, int n) {
+    for (size_t i = 0; i < t.size(); i++)
+        if (((unsigned char)t[i] & 0xC0) != 0x80 && n-- == 0) return i;
+    return t.size();
+}
+void agir_saisie(Surface& s, Saisie a) {
+    const int f = index_focus(s);
+    if (!g_saisie || f < 0) return;
+    switch (a) {
+    case Saisie::GAUCHE: g_saisie_pos = std::max(0, g_saisie_pos - 1); break;
+    case Saisie::DROITE: g_saisie_pos = std::min(caracteres(g_saisie_tampon), g_saisie_pos + 1); break;
+    case Saisie::EFFACER: inserer(s.descs[f], 8); break;
+    case Saisie::FINIR: saisie_finir(s); break;
+    }
 }
 // le texte saisi devient la valeur de la ligne (rendue au build suivant) ; faux tant que min_chars n'est pas atteint
 bool saisie_finir(Surface& s) {
@@ -1511,6 +1559,7 @@ void agir_clavier(Surface& s, Act a) {
 void saisie_debut(const Desc& d) {
     g_saisie = true;
     g_saisie_tampon = d.valeur;
+    g_saisie_pos = caracteres(g_saisie_tampon);
     g_clavier_maj = false;
     g_clavier_page = 0;
     const auto t = touches_de(d.drapeaux);
@@ -1577,6 +1626,7 @@ bool agir_surface(Surface& s, Act a) {
             if (d->g != D_BASCULE || (d->courant != 0) != (sens > 0)) valider(s, *d, sens);
         } else if (d && d->g == D_ELEMENT && !d->noms.empty()) {
             s.etat.sous_focus = std::clamp(s.etat.sous_focus + sens, 0, (int)d->noms.size());
+        } else if (changer_colonne(s, sens)) {
         } else if (nav && a == Act::GAUCHE) {
             s.etat.dans_nav = true;
         }
@@ -1737,11 +1787,13 @@ void rafraichir_greffon(Surface& s) {
     s.etat.question = false;
     construire(s.g, fn, user, s.etat, s.descs);
     construire(s.g, fn_nav, user_nav, s.etat, s.descs);
+    if (!s.etat.question) s.etat.q_id.clear();   // plus posée : la prochaine fois, elle repart d'Annuler
     s.etat.premier = false;
 }
 
 bool g_saisie = false;
 std::string g_saisie_tampon;
+int g_saisie_pos = 0;
 bool g_q_actif = false;
 int g_q_choix = 0;
 

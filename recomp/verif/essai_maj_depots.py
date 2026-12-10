@@ -42,7 +42,7 @@ ailleurs["assets"][0]["browser_download_url"] = "https://github.com.example/anar
 assert maj.asset_maj(ailleurs) is None
 
 A, B = maj.DEPOTS
-vues = reponses({A: release(B)})   # transféré : l'ancienne adresse redirige, les archives portent la nouvelle
+vues = reponses({A: release(B)})   # les archives peuvent porter l'autre adresse que celle qui répond
 assert maj.asset_maj(maj.derniere_release()) and vues == [A]
 vues = reponses({A: 404, B: release(B)})
 assert maj.asset_maj(maj.derniere_release()) and vues == [A, B]

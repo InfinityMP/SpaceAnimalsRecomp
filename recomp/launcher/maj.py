@@ -23,11 +23,10 @@ import urllib.error
 import urllib.request
 import zipfile
 
-# les releases du fork anarqz (1.2.1) : le dépôt officiel ne publie pas ces changements pour l'instant
-# Le fork peut passer chez InfinityMP : les deux adresses sont acceptées. Après un transfert, GitHub redirige l'ancienne
-# adresse de l'API (urllib suit), mais les archives de la réponse portent la nouvelle ; la seconde n'est interrogée que
-# si la première n'existe plus.
-DEPOTS = ("anarqz/SpaceAnimalsRecomp", "InfinityMP/SpaceAnimalsRecomp")
+# les releases de notre fork (1.2.1) : le dépôt officiel ne publie pas ces changements pour l'instant
+# Le fork est passé d'anarqz à InfinityMP à la 1.2.4 : les archives des deux adresses sont acceptées, et l'ancienne
+# n'est interrogée que si la nouvelle n'existe pas.
+DEPOTS = ("InfinityMP/SpaceAnimalsRecomp", "anarqz/SpaceAnimalsRecomp")
 API = "https://api.github.com/repos/{}/releases/latest"
 TELECHARGEMENTS = tuple(f"https://github.com/{d}/releases/download/".lower() for d in DEPOTS)
 AGENT = "SpaceAnimalsRecomp-launcher"

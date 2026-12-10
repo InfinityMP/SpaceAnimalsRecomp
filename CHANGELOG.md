@@ -4,9 +4,9 @@
 
 - Fixed: building the game stopped with `langues/ja.inc: No such file or directory`. The packages of 1.2.1 to 1.2.3 were
   missing the menu's translation files. They are back, and a package that misses a source file can no longer be made.
-- This project may move from `anarqz` to `InfinityMP` on GitHub. The launcher now accepts updates from both addresses,
-  so they keep arriving after a move. Update to this version before then: the launchers of 1.2.1 to 1.2.3 only accept
-  updates from `anarqz`, and would need one install by hand.
+- **New address:** this fork is now at `InfinityMP/SpaceAnimalsRecomp` on GitHub, and the launcher gets its updates from
+  there. The launchers of 1.2.1 to 1.2.3 only accept updates from the old address, so they won't offer this version:
+  install the full package (Windows) or the AppImage / `.deb` (Linux) once. Your saves are kept.
 
 ## 1.2.3 — Mods with a controller
 

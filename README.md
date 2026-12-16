@@ -281,8 +281,10 @@ debugging switches (`RECOMP_*` environment variables), are in [docs/DEV-NOTES-fr
 - **Claude** (Anthropic), through Claude Code: code, tooling, reverse engineering and documentation, under SerenityG4K's
   direction.
 - Contributors: **Elenedeath** (Linux version, faster shaders, smoother loading, launcher with a controller),
-  **sKuhLight** (mouse mode) and **razzamatazm** (in-game menu, after the one in MagicBeanDev's Switch 2
-  recompilations).
+  **sKuhLight** (mouse mode), **razzamatazm** (in-game menu, after the one in MagicBeanDev's Switch 2
+  recompilations), **anarqz** (mod support: the plugin API, the mods' pages in the launcher and in F1, after
+  mkw-recomp's), **elephantmetropolis** (FSR 4 on Linux, 144 and 165 fps, Linux fixes, bug reports on Linux, input
+  recorder) and **Liam-Newell** (5.1 surround sound, Online Battle fix). Thanks also to everyone who reports bugs.
 - The static recompilation approach of [N64Recomp](https://github.com/N64Recomp/N64Recomp) and
   [XenonRecomp](https://github.com/hedge-dev/XenonRecomp), which showed the way (no code from them is used).
 - The Switch homebrew community's documentation ([Switchbrew](https://switchbrew.org)).

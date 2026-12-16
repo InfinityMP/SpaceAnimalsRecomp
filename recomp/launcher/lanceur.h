@@ -59,11 +59,12 @@ constexpr float LARGEUR = 1000.f, HAUTEUR = 600.f;   // taille logique de la fen
 // les clics restent dans le repère logique de 1000 × 600 : c'est l'échelle d'affichage (g.dpi) qui est multipliée
 // (lanceur.cpp, dpi_fenetre). Réduit de lui-même sur un écran trop petit.
 constexpr float ECHELLE = 1.2f;
-constexpr const wchar_t* VERSION = L"1.2.0";            // si recomp/VERSION est absent
+constexpr const wchar_t* VERSION = L"1.3.0";            // si recomp/VERSION est absent
 constexpr const wchar_t* NOM = L"StarFox Remake [recompiled]";
 constexpr const wchar_t* DEPOT = L"SerenityG4K/SpaceAnimalsRecomp";   // releases GitHub (mises à jour)
 
-enum class Page { Aucune, Reglages, Controles, Construction, Graphismes };
+// Greffon : la page d'un mod (greffons.h)
+enum class Page { Aucune, Reglages, Controles, Construction, Graphismes, Mods, Greffon };
 enum class Langue { Fr, En };
 
 // zones cliquables, déclarées par le dessin à chaque image
@@ -113,6 +114,12 @@ enum Zone : int {
     Z_TOUCHE0, Z_TOUCHE_FIN = Z_TOUCHE0 + NB_TOUCHES - 1,     // page Contrôles : une case par touche
     Z_ONGLET_SOURIS, Z_SOURIS_G, Z_SOURIS_D, Z_SOURIS_VIT_G, Z_SOURIS_VIT_D,   // onglet Souris : mode souris, vitesse
     Z_SOURIS_B0, Z_SOURIS_B_FIN = Z_SOURIS_B0 + 2 * NB_BOUTONS_SOURIS - 1,  // ‹ › du bouton de chaque bouton de la souris
+    Z_SON_G, Z_SON_D,   // page Réglages : sortie audio (auto, stéréo, 5.1)
+    Z_MENU_MODS, Z_MOD_INSTALLER, Z_MOD_DOSSIER,              // page Mods (2026-12-07) : installer un zip, ouvrir mods/
+    Z_MOD0, Z_MOD_FIN = Z_MOD0 + 15,                          // page Mods : activer / désactiver le mod de la ligne
+    Z_MODRET0, Z_MODRET_FIN = Z_MODRET0 + 15,                 // page Mods : retirer le mod de la ligne
+    Z_SAMP,                                                   // page Mods : SpaceAnimalsMP, installer ou mettre à jour
+    Z_GREFFON0, Z_GREFFON_FIN = Z_GREFFON0 + 1499,           // ce que les greffons montrent (greffons.h, zone)
 };
 
 // tâche en cours, lancée par le launcher (même protocole de lignes « @… »)
@@ -133,7 +140,7 @@ struct ReglagesJeu {   // recomp.ini du jeu
     // DLSS de NVIDIA (dlss) : 0 non, 1 DLAA, 2 qualité, 3 équilibré, 4 performances, 5 ultra performances (valeurs de
     // recomp.ini : DLSS_MODES)
     int dlss = 0;
-    int dlss_modele = 1;        // 1 : DLSS 4 (modèle K), 2 : DLSS 4.5 (modèle M) (dlss_model)
+    int dlss_modele = 1;        // 1 : DLSS 4 (modèle K), 2 : DLSS 4.5 (modèle M), 3 : J, 4 : L (dlss_model)
     // FSR d'AMD (fsr), sur toute carte : 0 non, 1 natif, 2 qualité, 3 équilibré, 4 performances, 5 ultra performances
     // (FSR_MODES) ; sans effet quand le DLSS sert (carte NVIDIA RTX et DLSS activé). fsr_version : 0 auto (FSR 4 si la
     // carte le propose, sinon FSR 3.1), 3 ou 4 imposé.
@@ -145,6 +152,7 @@ struct ReglagesJeu {   // recomp.ini du jeu
     bool sans_bordure = true;   // plein écran sans bordure, sinon fenêtré
     std::string langue = "auto";   // langue du jeu (code de la console), auto = celle de Windows
     int vibration = 100;        // vibrations de la manette, en % (0 : aucune)
+    int canaux_audio = 0;       // sortie audio (audio_channels) : 0 auto, 2 stéréo, 6 5.1
     // brouillard volumétrique du moteur (volumetric_fog, page Graphismes sous Linux) : coupé, la cinématique du prologue
     // passe de 13-22 à 55-60 img/s sur le Steam Deck
     bool brouillard = true;
@@ -195,6 +203,15 @@ struct Question {
     bool attention = false;   // mise en garde : cadre ambre
     int defaut = Z_Q_OUI;     // bouton choisi par Entrée, ou par A quand rien n'est sélectionné
     int reponse = -1;         // 1 oui (OK), 0 non ; -1 : pas encore répondu
+};
+
+// Un mod installé (page Mods) : un dossier de <installation>/mods, décrit par son mod.json quand il en a un
+struct Mod {
+    std::string id;            // nom du dossier : celui de « mods = » dans recomp.ini
+    std::wstring nom, version, description;
+    bool actif = false;        // dans « mods = »
+    bool greffon = false;      // plugin/ (code natif)
+    bool crochets = false;     // hooks.txt : le jeu est à reconstruire quand il change
 };
 
 struct Construction {
@@ -256,6 +273,7 @@ struct App {
     bool rapport_en_cours = false;   // RAPPORT DE BUG : rapport.py tourne
     Construction cons;
     Question question;
+    std::vector<Mod> mods;       // page Mods : relu à chaque ouverture de la page (mods_lister)
     ULONGLONG t0 = 0;
 };
 
@@ -309,6 +327,9 @@ int raccourci_etat();
 // Question dans la fenêtre du launcher (type : MB_YESNO ou MB_OK, MB_ICONWARNING, MB_DEFBUTTON2 comme MessageBoxW) ;
 // rend vrai pour oui (ou OK). Attend la réponse en faisant tourner la fenêtre (images, messages, manettes).
 bool demander(const std::wstring& texte, UINT type);
+// page Mods : dossier des mods (<installation>/mods) et liste relue
+std::wstring mods_dossier();
+void mods_lister();
 
 // manette.cpp
 void manettes_lire();                 // une fois par image hors partie : SDL3 seulement quand une manette est branchée

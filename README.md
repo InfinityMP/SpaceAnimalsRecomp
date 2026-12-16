@@ -6,7 +6,7 @@
 > [SerenityG4K](https://github.com/SerenityG4K). If you don't trust code written by AI, you can simply ignore this project.
 > As with anything on the internet, you run the code at your own discretion.
 
-**SpaceAnimalsRecomp is a static recompilation of Star Fox (Nintendo Switch 2, update 2.0.0) into a native Windows
+**SpaceAnimalsRecomp is a static recompilation of Star Fox (Nintendo Switch 2, game update 1.2.0) into a native Windows
 application (and, since 1.2.0, an experimental Linux one): StarFox Remake [recompiled].** The game's ARM64 code is
 translated to C++ and compiled to x86-64 on your PC, the Switch 2 graphics API (NVN) runs on Vulkan, and the game's
 shaders are translated to SPIR-V. There is no emulation: the whole game runs as a native program. The goal is a full PC
@@ -29,7 +29,7 @@ text and voices in any of its languages.
 
 > [!NOTE]
 > **No game files are included.** SpaceAnimalsRecomp needs your own legally obtained copy of Star Fox for Nintendo Switch 2,
-> updated to version 2.0.0, dumped from your own console as a `.nup` file. This project does not include, and will not
+> updated to version 1.2.0, dumped from your own console as a `.nup` file. This project does not include, and will not
 > provide, game files, keys, firmware, dumping or decryption tools, or instructions on how to obtain any of them.
 > SpaceAnimalsRecomp never decrypts anything: it only reads the file you already have, and never modifies it. The
 > recompilation of the game code happens locally, on your machine, from your file.
@@ -75,13 +75,14 @@ holds the game back.
 such as the Lenovo Legion Go or ASUS ROG Ally are not tested yet. Feedback is welcome in the
 [Issues](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues).
 
-1. Download `SpaceAnimalsRecomp-1.2.0-windows.zip` from [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases).
+1. Download `SpaceAnimalsRecomp-1.3.0-windows.zip` from [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases).
    It bundles everything the build and the game need (Python, Clang, GCC, glslang, SDL3, and the FSR and DLSS
    libraries): nothing else to install.
 2. Extract it to a folder you can write to, **not** Program Files, whose path has only Latin characters, for example
    `C:\Games\StarFox`. Spaces are fine: the compiler is then copied once to `C:\ProgramData\StarFoxRecomp` (about 400 MB).
 3. Run `lanceur.exe`. Choose your copy (**COPY › choose**: your `.nup` file), then click **BUILD THE GAME**.
-   - The launcher checks that it is Star Fox 2.0.0 by the SHA-256 hashes in the file's index, without reading all 30 GB.
+   - The launcher checks that it is Star Fox with its 1.2.0 update by the SHA-256 hashes in the file's index, without
+     reading all 28 GB.
    - It extracts the executables, recompiles the whole game code (about 20 to 30 minutes, the launcher stays usable),
      links `recomp_main.exe` and translates the game's shaders.
    - It then compiles every shader for your GPU, like recent PC games do on their first launch (about a minute), so
@@ -124,10 +125,10 @@ with AVX2, a Vulkan 1.3 driver (Mesa or NVIDIA) and glibc 2.34 or newer (Ubuntu 
 Fedora 35 or newer). It has been tried on Linux Mint (X11, NVIDIA and AMD), and by Elenedeath on the Steam Deck.
 Wayland hasn't been tried yet.
 
-1. Download `SpaceAnimalsRecomp-1.2.0-x86_64.AppImage` from
+1. Download `SpaceAnimalsRecomp-1.3.0-x86_64.AppImage` from
    [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases), make it executable
-   (`chmod +x SpaceAnimalsRecomp-1.2.0-x86_64.AppImage`) and run it. On Debian, Ubuntu or Mint you can install the
-   `.deb` instead (`sudo apt install ./spaceanimalsrecomp_1.2.0_amd64.deb`), then start **StarFox Remake [recompiled]**
+   (`chmod +x SpaceAnimalsRecomp-1.3.0-x86_64.AppImage`) and run it. On Debian, Ubuntu or Mint you can install the
+   `.deb` instead (`sudo apt install ./spaceanimalsrecomp_1.3.0_amd64.deb`), then start **StarFox Remake [recompiled]**
    from the applications menu, or run `spaceanimalsrecomp`.
 2. Choose your copy and build the game, as on Windows. It can take longer than on Windows (about 45 minutes on a
    6-core laptop).
@@ -163,9 +164,10 @@ logs). It never touches your copy of the game, and keeps your saves unless you a
 
 ## What you need
 
-- Your own Star Fox for Nintendo Switch 2 (cartridge or digital) with its **2.0.0 update** (v131072), dumped from your own
-  console as a single `.nup` file (title ID `0400E88025B1A000`). The launcher tells you if the file isn't the right
-  game or version.
+- Your own Star Fox for Nintendo Switch 2 (cartridge or digital) with its **1.2.0 update** (v131072), dumped from your own
+  console as a single `.nup` file of about 28 GB, game and update together (title ID `0400E88025B1A000`). The
+  launcher tells you if the file isn't the right game or version. That 1.2.0 is the game's own update number, the one
+  the console shows; it has nothing to do with SpaceAnimalsRecomp's version numbers. Earlier READMEs called it 2.0.0.
 - Windows 10 or 11 (or Linux, experimental) on x86-64 with AVX2, a GPU with Vulkan 1.3, and 32 GB of RAM
   (recommended).
 
@@ -190,18 +192,18 @@ SpaceAnimalsRecomp so far.
 | 🔧 | Controls | 90% | Keyboard and controllers (Xbox, PlayStation, Switch Pro, Joy-Con), all remappable in the launcher or in game |
 | 🔧 | Mouse controls | 60% | Experimental since 1.2.0, Windows only: the game's own mouse mode, with the PC mouse |
 | 🔧 | In-game menu | 70% | Since 1.2.0: F1, Insert, or Guide on a controller; settings without going back to the launcher |
-| 🔧 | Linux | 60% | Experimental since 1.2.0: AppImage and `.deb`, Steam Deck included; DLSS on NVIDIA RTX, no FSR yet |
+| 🔧 | Linux | 60% | Experimental since 1.2.0: AppImage and `.deb`, Steam Deck included; DLSS on NVIDIA RTX, FSR 4 only with a library you provide |
 | 🔧 | Tested in game | 90% | The whole game has been finished several times, and it is rather stable: report what breaks |
 | 🔧 | NVIDIA DLSS | 70% | Experimental since 1.1.0, RTX cards only: DLAA or upscaling, DLSS 4 or 4.5 model |
 | 🔧 | AMD FSR | 70% | Experimental since 1.1.0, all cards: FSR 3.1, or FSR 4 on some Radeon cards (FSR 4 untested so far) |
+| 🔧 | 5.1 surround sound | 70% | Experimental: the game's own 5.1 mix, sent to Windows when the output device has 6 channels (asked for in #28). Launcher › Settings › Audio output, or F1 › Game |
+| 🔧 | Mod support | 60% | Experimental: native mods (plugins) installed from a zip on the launcher's MODS page, with their options in the launcher and F1. Only install mods you trust |
+| 🔧 | Online play | 50% | Through [SpaceAnimalsMP](https://github.com/InfinityMP/SpaceAnimalsMP), a community mod by anarqz (not made by this project), installed and updated from the launcher's MODS page |
 | 🗺️ | Frame generation | 0% | Planned: generated frames between the ones the game draws, for a higher frame rate on screen |
-| 🗺️ | Mod support | 0% | Planned: loading mods, managed from the launcher |
-| 🗺️ | Online play | 0% | Planned: the game's online modes |
 | 🗺️ | amiibo | 0% | Planned: the game's amiibo features |
 | 🗺️ | Several controllers at once | 0% | Planned |
 | 🗺️ | Ultrawide (21:9, 32:9) | 0% | Possibly feasible, not started (asked for in #2) |
 | 🗺️ | HDR | 0% | Planned: the game has HDR built in, it has to be turned on for PC screens (asked for in #30) |
-| 🗺️ | 5.1 surround sound | 0% | Planned, as an experimental option: the game already mixes in 5.1 (asked for in #28) |
 
 ✅ done · 🔧 in progress · 🗺️ roadmap
 

@@ -36,7 +36,10 @@ std::vector<std::pair<std::string, std::string>> settings_lignes(const Settings&
         {"resolution", s.resolution ? std::to_string(s.resolution) : "auto"},
         {"render_scale", std::to_string(s.render_scale)},
         {"dlss", kModesDlss[std::clamp(s.dlss, 0, 5)]},
-        {"dlss_model", s.dlss_modele == 2 ? "dlss45" : "dlss4"},
+        {"dlss_model", s.dlss_modele == 2   ? "dlss45"
+                       : s.dlss_modele == 3 ? "dlss4_j"
+                       : s.dlss_modele == 4 ? "dlss45_l"
+                                            : "dlss4"},
         {"fsr", kModesFsr[std::clamp(s.fsr, 0, 5)]},
         {"fsr_version", s.fsr_version == 4 ? "fsr4" : s.fsr_version == 3 ? "fsr3" : "auto"},
         {"fsr_sharpness", std::to_string(s.fsr_sharpness)},
@@ -44,6 +47,7 @@ std::vector<std::pair<std::string, std::string>> settings_lignes(const Settings&
         {"window_mode", s.borderless ? "borderless" : "windowed"},
         {"language", s.language.empty() ? "auto" : s.language},
         {"vibration", std::to_string(s.vibration)},
+        {"audio_channels", s.audio_channels == 2 || s.audio_channels == 6 ? std::to_string(s.audio_channels) : "auto"},
         {"show_fps", s.show_fps ? "true" : "false"},
         {"frame_pacing", s.frame_pacing ? "true" : "false"},
         {"volumetric_fog", s.volumetric_fog ? "true" : "false"},

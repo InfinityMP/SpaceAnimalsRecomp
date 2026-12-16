@@ -50,9 +50,11 @@ const Texte TEXTES[] = {
     {"copie", L"COPIE", L"GAME COPY"},
     {"choisir", L"choisir  ›", L"choose  ›"},
     {"changer", L"changer  ›", L"change  ›"},
-    {"copie_absente", L"Aucune pour l'instant : choisissez votre copie de Star Fox (.nup, mise à jour 2.0.0).",
-     L"None yet: choose your Star Fox copy (.nup, update 2.0.0)."},
-    {"copie_ok", L"Copie reconnue : Star Fox, mise à jour 2.0.0.", L"Copy recognized: Star Fox, update 2.0.0."},
+    // version de la mise à jour : celle que la console affiche (1.2.0, numéro interne v131072), pas « 2.0.0 » (issues
+    // n° 50 et 99 : des joueurs cherchaient une version 2.0.0 qui n'existe pas)
+    {"copie_absente", L"Aucune pour l'instant : choisissez votre copie de Star Fox (.nup, mise à jour 1.2.0).",
+     L"None yet: choose your Star Fox copy (.nup, update 1.2.0)."},
+    {"copie_ok", L"Copie reconnue : Star Fox, mise à jour 1.2.0.", L"Copy recognized: Star Fox, update 1.2.0."},
     {"jeu_absent", L"Le jeu n'est pas encore construit.", L"The game is not built yet."},
     {"jeu_absent_aide", L"« Recompiler » le construit sur votre PC, à partir de votre copie.",
      L"“Build” builds it on your PC, from your own copy."},
@@ -68,6 +70,50 @@ const Texte TEXTES[] = {
      L"   ·   gamepad and keyboard   ·   no emulation   ·   your files never leave your PC   ·   "},
     // réglages
     {"reg_titre", L"RÉGLAGES", L"SETTINGS"},
+    {"mods", L"MODS", L"MODS"},
+    {"mods_titre", L"MODS", L"MODS"},
+    {"mods_aide", L"Les mods activés se chargent au lancement du jeu. Leurs options : OPTIONS, ou dans le jeu F1, onglet Mods.",
+     L"Enabled mods load when the game starts. Their options: OPTIONS, or in the game F1, Mods tab."},
+    {"samp_titre", L"SpaceAnimalsMP : jeu en ligne", L"SpaceAnimalsMP: online play"},
+    {"samp_sous", L"Mod communautaire d'anarqz (InfinityMP), non officiel.",
+     L"Community mod by anarqz (InfinityMP), unofficial."},
+    {"samp_installer", L"INSTALLER", L"INSTALL"},
+    {"samp_maj", L"MISE À JOUR", L"UPDATE"},
+    {"samp_installer_q",
+     L"SpaceAnimalsMP %ls (%.1f Mo, %ls) : le jeu en ligne, un mod de la communauté par anarqz (InfinityMP).\n\n"
+     L"Il n'est pas fait par SpaceAnimalsRecomp. C'est du code natif, non signé, qui tourne sur votre PC avec vos droits, "
+     L"et il se connecte aux serveurs de son auteur.\n\nLe télécharger depuis GitHub et l'installer ?",
+     L"SpaceAnimalsMP %ls (%.1f MB, %ls): online play, a community mod by anarqz (InfinityMP).\n\n"
+     L"It is not made by SpaceAnimalsRecomp. It is native code, unsigned, that runs on your PC with your rights, "
+     L"and it connects to its author's servers.\n\nDownload it from GitHub and install it?"},
+    {"samp_maj_q",
+     L"Mettre à jour SpaceAnimalsMP : %ls → %ls (%.1f Mo, %ls) ?\n\nTéléchargé depuis GitHub. Ses réglages et votre "
+     L"compte restent. Rappel : code natif non signé, pas fait par SpaceAnimalsRecomp.",
+     L"Update SpaceAnimalsMP: %ls → %ls (%.1f MB, %ls)?\n\nDownloaded from GitHub. Its settings and your account stay. "
+     L"Reminder: unsigned native code, not made by SpaceAnimalsRecomp."},
+    {"samp_a_jour", L"SpaceAnimalsMP est à jour (version %ls).", L"SpaceAnimalsMP is up to date (version %ls)."},
+    {"samp_echec", L"SpaceAnimalsMP n'a pas pu être vérifié ou installé :\n\n%ls",
+     L"SpaceAnimalsMP could not be checked or installed:\n\n%ls"},
+    {"mods_aucun", L"Aucun mod installé.", L"No mod installed."},
+    {"mods_autres", L"… et %d autres (dossier mods)", L"… and %d more (mods folder)"},
+    {"mods_crochets", L"CHANGE LE CODE DU JEU", L"CHANGES THE GAME'S CODE"},
+    {"mod_actif", L"ACTIVÉ", L"ENABLED"},
+    {"mod_inactif", L"DÉSACTIVÉ", L"DISABLED"},
+    {"mod_retirer", L"RETIRER", L"REMOVE"},
+    {"mod_options", L"OPTIONS", L"OPTIONS"},
+    {"mod_installer", L"INSTALLER UN MOD (ZIP)", L"INSTALL A MOD (ZIP)"},
+    {"mod_dossier", L"OUVRIR LE DOSSIER", L"OPEN THE FOLDER"},
+    {"mod_dialogue", L"Choisir l'archive du mod", L"Choose the mod's archive"},
+    {"filtre_zip", L"Archive zip (*.zip)", L"Zip archive (*.zip)"},
+    {"mod_installe_q", L"« %ls » est installé.\n\nL'activer maintenant ?", L"\"%ls\" is installed.\n\nEnable it now?"},
+    {"mod_remplacer_q", L"« %ls » est déjà installé (version %ls).\n\nLe remplacer par celui de l'archive (version %ls) ? Ses réglages restent.",
+     L"\"%ls\" is already installed (version %ls).\n\nReplace it with the one in the archive (version %ls)? Its settings stay."},
+    {"mod_mis_a_jour", L"« %ls » est mis à jour.", L"\"%ls\" is updated."},
+    {"mod_echec", L"Le mod n'a pas pu être installé :\n\n%ls", L"The mod could not be installed:\n\n%ls"},
+    {"mod_reconstruire_q", L"Ce mod change le code du jeu : le jeu doit être reconstruit (seules les parties concernées sont refaites).\n\nReconstruire maintenant ?",
+     L"This mod changes the game's code: the game must be rebuilt (only the affected parts are redone).\n\nRebuild now?"},
+    {"mod_retirer_q", L"Retirer « %ls » ?\n\nSon dossier est supprimé (à la corbeille sous Windows) ; ses réglages restent.", L"Remove \"%ls\"?\n\nIts folder is deleted (to the Recycle Bin on Windows); its settings stay."},
+    {"mod_retirer_echec", L"Le dossier du mod n'a pas pu être retiré (le jeu est-il ouvert ?).", L"The mod's folder could not be removed (is the game open?)."},
     {"reg_copie", L"Copie du jeu", L"Game copy"},
     {"parcourir", L"Parcourir…", L"Browse…"},
     {"aucune", L"aucune", L"none"},
@@ -113,8 +159,15 @@ const Texte TEXTES[] = {
     {"dlss_ultra", L"Ultra perf. (33 %)", L"Ultra Perf. (33%)"},
     {"reg_dlss_modele", L"Modèle DLSS", L"DLSS model"},
     {"reg_dlss_modele_aide", L"4.5 : plus fin, plus coûteux", L"4.5: sharper, costlier"},
+    {"dlss_j", L"DLSS 4 (modèle J)", L"DLSS 4 (model J)"},
     {"dlss_4", L"DLSS 4 (modèle K)", L"DLSS 4 (model K)"},
+    {"dlss_l", L"DLSS 4.5 (modèle L)", L"DLSS 4.5 (model L)"},
     {"dlss_45", L"DLSS 4.5 (modèle M)", L"DLSS 4.5 (model M)"},
+    // une courte description par modèle (guide du SDK DLSS 310 de NVIDIA) ; plus longues dans le menu en jeu
+    {"reg_dlss_j_aide", L"moins de traînées, scintille plus", L"less ghosting, more flicker"},
+    {"reg_dlss_k_aide", L"conseillé : stable, le plus léger", L"recommended: stable, lightest"},
+    {"reg_dlss_l_aide", L"le plus net, lourd ; Ultra perf.", L"sharpest, heavy; Ultra Perf."},
+    {"reg_dlss_m_aide", L"net, moins lourd ; Performances", L"sharp, lighter; Performance"},
     {"rendu_dlss", L"%d %% (mode DLSS)", L"%d%% (DLSS mode)"},
     // FSR d'AMD (2026-11-12)
     {"reg_fsr", L"FSR (AMD)", L"FSR (AMD)"},
@@ -223,6 +276,10 @@ const Texte TEXTES[] = {
      L"Click a key to change it. Key combinations (Ctrl, Shift, Alt) only work once the game is rebuilt: until then, "
      L"the game ignores those keys."},
     // onglet Manette (2026-11-12) : manettes Xbox, PlayStation, Switch Pro et Joy-Con (SDL3)
+    {"reg_son", L"Sortie audio", L"Audio output"},
+    {"reg_son_aide", L"Auto : 5.1 avec 6 canaux ou plus", L"Auto: 5.1 with 6 channels or more"},
+    {"son_auto", L"Auto", L"Auto"},
+    {"son_stereo", L"Stéréo", L"Stereo"},
     {"ong_clavier", L"CLAVIER", L"KEYBOARD"},
     {"ong_manette", L"MANETTE", L"CONTROLLER"},
     // onglet Souris : mode souris du jeu (Joy-Con 2 droit tenu comme une souris)

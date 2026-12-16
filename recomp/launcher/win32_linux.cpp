@@ -178,7 +178,14 @@ BOOL GlobalMemoryStatusEx(MEMORYSTATUSEX* m) {
 }
 WORD GetUserDefaultUILanguage() {
     for (const char* n : {"LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"})
-        if (const char* v = getenv(n); v && *v && strcmp(v, "C") && strcmp(v, "POSIX")) return !strncmp(v, "fr", 2) ? 0x040c : 0x0409;
+        if (const char* v = getenv(n); v && *v && strcmp(v, "C") && strcmp(v, "POSIX")) {
+            // langues du launcher (textes.cpp, langue_systeme) ; les autres : anglais
+            static const struct { const char* p; WORD id; } C[] = {
+                {"fr", 0x040c}, {"de", 0x0407}, {"es", 0x0c0a}, {"it", 0x0410}, {"pt", 0x0416}};
+            for (auto& c : C)
+                if (!strncmp(v, c.p, 2)) return c.id;
+            return 0x0409;
+        }
     return 0x0409;
 }
 DWORD GetCurrentProcessId() { return (DWORD)getpid(); }

@@ -382,6 +382,12 @@ def bilan_jeu(texte):
             "a_la_demande": "shader libraries created at first use" in texte}
 
 
+def lanceur_exe():
+    """Le launcher vérifié : celui de la racine, ou SAR_LANCEUR_EXE (compilé ailleurs quand celui de la racine tourne,
+    comme paquet.py)."""
+    return os.environ.get("SAR_LANCEUR_EXE") or os.path.join(PROJET, "lanceur" + EXE)
+
+
 # ---------------------------------------------------------------------------------------------- vérifications
 class Verif:
     def __init__(self, a):
@@ -412,7 +418,7 @@ class Verif:
         if f"{NOM}-{v}-x86_64.AppImage" not in rd:
             erreurs.append("README : l'AppImage à télécharger n'est pas celle de cette version")
         nom_exe = "lanceur" + EXE
-        exe = os.path.join(PROJET, nom_exe)
+        exe = lanceur_exe()
         if not os.path.exists(exe):
             erreurs.append(f"{nom_exe} absent de la racine (construire.py)")
         else:
@@ -544,6 +550,12 @@ class Verif:
                 f"doublon, {sv.A_GARDER} gardées")
 
     def launcher(self):
+        # langues (langues.py) : une traduction aux spécificateurs de format différents de l'anglais ferait planter
+        # swprintf ; une clé pas encore traduite s'affiche en anglais (dit, sans échec)
+        code_l, sortie_l = lancer([sys.executable, "-X", "utf8", os.path.join(LANCEUR, "langues.py")], cwd=LANCEUR)
+        if code_l:
+            raise Echec("langues.py :\n" + fin(sortie_l, 20))
+        self.etat["langues"] = sortie_l.strip().splitlines()[-1] if sortie_l.strip() else ""
         out = os.path.join(self.t, "lanceur_essai" + EXE)
         cmd = [sys.executable, "-X", "utf8", os.path.join(LANCEUR, "construire.py"), "--out", out]
         if LINUX:   # compilé contre la racine système (glibc 2.31, SDL3, cairo, pango : sysroot_linux.py)
@@ -562,10 +574,10 @@ class Verif:
         # Une seule instance du launcher à la fois : sans objet si celui de l'utilisateur est ouvert.
         if processus("lanceur.exe"):
             os.remove(out)
-            return "compilé sans avertissement ; affichage non essayé (un launcher est ouvert)"
+            return "compilé sans avertissement ; affichage non essayé (un launcher est ouvert) ; " + self.etat["langues"]
         if not ecran():
             os.remove(out)
-            return "compilé sans avertissement ; affichage non essayé (pas de bureau : ni WAYLAND_DISPLAY ni DISPLAY)"
+            return "compilé sans avertissement ; affichage non essayé (pas de bureau : ni WAYLAND_DISPLAY ni DISPLAY) ; " + self.etat["langues"]
         lib = os.path.join(self.t, "lib")
         if LINUX:   # SDL3 à côté du launcher (RUNPATH $ORIGIN/lib), comme dans l'AppImage : jamais celle du système
             shutil.rmtree(lib, ignore_errors=True)
@@ -619,7 +631,7 @@ class Verif:
                 os.remove(f)
         if LINUX:
             shutil.rmtree(lib, ignore_errors=True)
-        return "compilé sans avertissement ; écran simulé de 360 Hz : image présentée, aucun échec d'affichage ; " + choix
+        return "compilé sans avertissement ; écran simulé de 360 Hz : image présentée, aucun échec d'affichage ; " + choix + " ; " + self.etat["langues"]
 
     def desinstaller(self):
         # Linux : desinstaller_linux.py (AppImage, bouton DÉSINSTALLER), avec ses propres faux dossiers XDG
@@ -706,12 +718,20 @@ class Verif:
             doit(rel, False)
         if len(glob.glob(os.path.join(p, "LICENCES", "*.txt"))) < 13:
             erreurs.append("LICENCES : moins de 13 textes")
+        # la recompilation (« preparer.py --fullbuild », étape recompiler) avec le Python du paquet : tous ses imports
+        # (fullbuild, crochets_mods, nup) ; la 1.3.0 publiée échouait ici sous Windows (crochets_mods introuvable)
+        py = os.path.join(p, "outils", "python", "python.exe")
+        if os.path.exists(py):
+            code_py, sortie_py = lancer([py, "-X", "utf8", os.path.join(p, "recomp", "launcher", "preparer.py"),
+                                         "--fullbuild", "--help"], cwd=p, timeout=120)
+            if code_py or "--figer-lots" not in sortie_py:
+                erreurs.append("le Python du paquet ne peut pas lancer la recompilation : " + fin(sortie_py, 3))
         if len(glob.glob(os.path.join(p, "recomp", "launcher", "extraits", "extrait_*.mp4"))) < 1:
             erreurs.append("aucun extrait du fond du launcher")
         for mode_emploi in ("LISEZMOI.txt", "README.txt"):   # français et anglais, à tenir à jour ensemble (paquet.py)
             if os.path.exists(os.path.join(p, mode_emploi)) and                     v not in open(os.path.join(p, mode_emploi), encoding="utf-8-sig").read():
                 erreurs.append(f"{mode_emploi} : version absente")
-        if empreinte(os.path.join(p, "lanceur.exe")) != empreinte(os.path.join(PROJET, "lanceur.exe")):
+        if empreinte(os.path.join(p, "lanceur.exe")) != empreinte(lanceur_exe()):
             erreurs.append("lanceur.exe différent de celui de la racine")
         for rel, h in arbre(p, sans=("outils", "LICENCES")).items():   # sources du paquet = sources du projet
             # (écrits par paquet.py, sans fichier source : modes d'emploi, notices, uninstall.bat)
@@ -726,7 +746,7 @@ class Verif:
         if erreurs:
             raise Echec("\n".join(erreurs[:30]))
         self.etat.update(paquet=p, complet=complet, maj=maj)
-        return (f"complet {os.path.getsize(complet) / 1e6:.0f} Mo, mise à jour {os.path.getsize(maj) / 1e6:.0f} Mo, "
+        return (f"recompilation lancée par le Python du paquet ; complet {os.path.getsize(complet) / 1e6:.0f} Mo, mise à jour {os.path.getsize(maj) / 1e6:.0f} Mo, "
                 f"{len(noms_c)} fichiers")
 
     def _paquet_linux(self):

@@ -210,7 +210,7 @@ bool verifier_copie(const std::wstring& chemin, std::wstring& msg) {
     msg.clear();
     HANDLE f = CreateFileW(chemin.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE) {
-        msg = g.langue == Langue::Fr ? L"Copie introuvable : " + chemin : L"Copy not found: " + chemin;
+        msg = T("copie_introuvable") + chemin;
         return false;
     }
     auto lire = [&](uint64_t off, void* d, DWORD n) {
@@ -250,15 +250,13 @@ bool verifier_copie(const std::wstring& chemin, std::wstring& msg) {
     CloseHandle(f);
     if (ok && reelle && reelle < annoncee) {   // copie tronquée (issue n° 37) : refusée ici plutôt qu'en pleine construction
         wchar_t b[200];
-        swprintf(b, 200, g.langue == Langue::Fr ? L"Copie incomplète : %.1f Go au lieu de %.1f Go (copie interrompue ?)."
-                                                : L"Incomplete copy: %.1f GB instead of %.1f GB (copy interrupted?).",
+        swprintf(b, 200, T("copie_incomplete"),
                  reelle / 1073741824.0, annoncee / 1073741824.0);   // Go comme le rapport de bug (28,1 pour la copie)
         msg = b;
         return false;
     }
     if (!ok)
-        msg = g.langue == Langue::Fr ? L"Copie non reconnue : il faut Star Fox avec la mise à jour 1.2.0 (v131072)."
-                                     : L"Copy not recognized: Star Fox with update 1.2.0 (v131072) is required.";
+        msg = T("copie_non_reconnue");
     return ok;
 }
 
@@ -280,10 +278,8 @@ void config_lire() {
             CloseHandle(f);
         }
     }
-    const std::wstring l = ini_lire(L"langue", L"");
-    if (l == L"fr") g.langue = Langue::Fr;
-    else if (l == L"en") g.langue = Langue::En;
-    else g.langue = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH ? Langue::Fr : Langue::En;
+    if (!langue_de_code(ini_lire(L"langue", L""), &g.langue)) g.langue = langue_systeme();
+    if (const wchar_t* e = _wgetenv(L"LANCEUR_LANGUE")) langue_de_code(e, &g.langue);   // vérification : captures
     g.copie = ini_lire(L"copie", L"");
     // Dossier d'installation déplacé depuis le dernier démarrage (« Emplacement du jeu » de la page Réglages, ou à la
     // main) : une copie du jeu rangée dans l'ancien dossier a suivi, son chemin est refait
@@ -304,7 +300,7 @@ void config_lire() {
 }
 
 void config_ecrire() {
-    ini_ecrire(L"langue", g.langue == Langue::Fr ? L"fr" : L"en");
+    ini_ecrire(L"langue", wide(code_langue(g.langue)));
     ini_ecrire(L"copie", g.copie);
     ini_ecrire(L"volume", std::to_wstring(g.volume));
     ini_ecrire(L"fond", g.fond_video ? L"extraits" : L"sobre");
@@ -2061,6 +2057,12 @@ void basculer(Page p) {
 }
 
 void action(int z) {
+    if (z >= Z_LANGUE0 && z <= Z_LANGUE_FIN) {   // menu des langues : la langue choisie
+        g.langue = (Langue)(z - Z_LANGUE0);
+        g.menu_langues = false;
+        config_ecrire();
+        return;
+    }
     if (g.question.active) {   // question à l'écran : seuls ses boutons répondent
         if (z == Z_Q_OUI || z == Z_Q_NON) g.question.reponse = z == Z_Q_OUI;
         return;
@@ -2173,8 +2175,7 @@ void action(int z) {
     case Z_REDUIRE: ShowWindow(g.hwnd, SW_MINIMIZE); return;
     case Z_COPIE:
     case Z_PARCOURIR: choisir_copie(); return;
-    case Z_FR: g.langue = Langue::Fr; config_ecrire(); return;
-    case Z_EN: g.langue = Langue::En; config_ecrire(); return;
+    case Z_LANGUES: g.menu_langues = !g.menu_langues; return;
     case Z_FERMER_PAGE: g.page = Page::Aucune; return;
     case Z_RES_G:
     case Z_RES_D: cycler(g.reglages.resolution, {0, 720, 1080, 1440, 2160}, z == Z_RES_D ? 1 : -1); reglages_ecrire(); return;
@@ -2346,6 +2347,10 @@ void manette_naviguer() {
         g.sx = g.sy = -1;
     }
     if (appui(P_SUD) && g.pad_nav && g.zone_survol != Z_AUCUNE && zone_presente(g.zone_survol)) cliquer(g.zone_survol);
+    if (g.menu_langues) {   // menu des langues : B le ferme (A choisit la langue sélectionnée, plus haut)
+        if (appui(P_EST)) g.menu_langues = false;
+        return;
+    }
     if (g.question.active) {   // question : B comme Échap, Start comme A
         if (appui(P_EST)) g.question.reponse = g.question.oui_non ? 0 : 1;
         else if (appui(P_START)) {
@@ -2520,6 +2525,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g.capture = -1, g.capture_mod = 0;
         const int attente_pad = g.capture_pad;   // ou d'un appui sur la manette (onglet Manette)
         g.capture_pad = -1;
+        if (g.menu_langues && z == Z_AUCUNE) {   // clic hors du menu des langues : il se ferme
+            g.menu_langues = false;
+            return 0;
+        }
         if (z != Z_AUCUNE && z == a) {
             if (z >= Z_ENTREE0 && z <= Z_ENTREE_FIN)   // entrée du dessin : donnée au bouton qui attendait, ou attente
                 pad_entree_cliquee(z - Z_ENTREE0, attente_pad);
@@ -2542,6 +2551,11 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 g.pad_nav = true;   // sélection affichée par le cadre, comme à la manette
                 g.sx = g.sy = -1;
             }
+            return 0;
+        }
+        if (g.menu_langues) {   // menu des langues : Échap le ferme, Entrée choisit la langue sélectionnée
+            if (w == VK_ESCAPE) g.menu_langues = false;
+            else if (w == VK_RETURN && g.zone_survol >= Z_LANGUE0 && g.zone_survol <= Z_LANGUE_FIN) action(g.zone_survol);
             return 0;
         }
         if (g.capture_pad >= 0) {   // onglet Manette : Échap annule l'attente d'un appui sur la manette
@@ -2773,8 +2787,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE:
         if (g_desinstallation) return 0;   // le Python de la désinstallation est dans l'image, démontée à la fermeture
         if (g.cons.active && !_wgetenv(L"LANCEUR_CAPTURE_QUITTER") && !g.quitter_sans_question) {
-            const wchar_t* q = g.langue == Langue::Fr ? L"Une tâche est en cours (construction, shaders, mise à jour ou déplacement). L'arrêter et quitter ?"
-                                                      : L"A task is running (build, shaders, update or move). Stop it and quit?";
+            const wchar_t* q = T("quitter_tache_q");
             if (!demander(q, MB_YESNO | MB_ICONWARNING)) return 0;
         }
         annuler_construction();
@@ -2908,6 +2921,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         else if (!wcscmp(p, L"construction")) g.page = Page::Construction;
         else if (!wcscmp(p, L"graphismes")) g.page = Page::Graphismes;
         else if (!wcscmp(p, L"mods")) g.page = Page::Mods;
+        else if (!wcscmp(p, L"langues")) g.menu_langues = true;
     }
 
     WNDCLASSEXW wc{};

@@ -59,13 +59,16 @@ constexpr float LARGEUR = 1000.f, HAUTEUR = 600.f;   // taille logique de la fen
 // les clics restent dans le repère logique de 1000 × 600 : c'est l'échelle d'affichage (g.dpi) qui est multipliée
 // (lanceur.cpp, dpi_fenetre). Réduit de lui-même sur un écran trop petit.
 constexpr float ECHELLE = 1.2f;
-constexpr const wchar_t* VERSION = L"1.3.0";            // si recomp/VERSION est absent
+constexpr const wchar_t* VERSION = L"1.3.1";            // si recomp/VERSION est absent
 constexpr const wchar_t* NOM = L"StarFox Remake [recompiled]";
 constexpr const wchar_t* DEPOT = L"SerenityG4K/SpaceAnimalsRecomp";   // releases GitHub (mises à jour)
 
 // Greffon : la page d'un mod (greffons.h)
 enum class Page { Aucune, Reglages, Controles, Construction, Graphismes, Mods, Greffon };
-enum class Langue { Fr, En };
+// langues du launcher (2026-12-16 : espagnol, allemand, italien, portugais du Brésil ajoutés) ; l'ordre est celui du
+// menu des langues et de LANGUES (textes.cpp)
+enum class Langue { Fr, En, Es, De, It, PtBR };
+constexpr int NB_LANGUES = 6;
 
 // zones cliquables, déclarées par le dessin à chaque image
 // Touches du clavier : une par action de la manette (page Contrôles). Même ordre que Settings::keys du jeu
@@ -93,7 +96,8 @@ constexpr int NB_BOUTONS_SOURIS = 7;
 
 enum Zone : int {
     Z_AUCUNE = 0, Z_PRINCIPAL, Z_MENU_REGLAGES, Z_MENU_CONTROLES, Z_MENU_CONSTRUCTION, Z_MENU_QUITTER, Z_COPIE,
-    Z_FR, Z_EN, Z_REDUIRE, Z_FERMER, Z_PARCOURIR, Z_FERMER_PAGE,
+    Z_LANGUES, Z_LANGUE0, Z_LANGUE_FIN = Z_LANGUE0 + NB_LANGUES - 1,   // barre du haut : menu des langues, une langue
+    Z_REDUIRE, Z_FERMER, Z_PARCOURIR, Z_FERMER_PAGE,
     Z_RES_G, Z_RES_D, Z_HZ_G, Z_HZ_D, Z_NATIF_G, Z_NATIF_D, Z_AFF_G, Z_AFF_D, Z_VOL_G, Z_VOL_D, Z_FOND_G, Z_FOND_D,
     Z_FILS_G, Z_FILS_D, Z_RECONSTRUIRE, Z_ANNULER, Z_JOURNAL, Z_LANGUE_G, Z_LANGUE_D,
     Z_AFF_PLEIN, Z_AFF_FEN, Z_MAJ, Z_MAJ_AUTO_G, Z_MAJ_AUTO_D, Z_VIB_G, Z_VIB_D, Z_MENU_RAPPORT, Z_DESINSTALLER, Z_MAJ_JEU,
@@ -233,6 +237,7 @@ struct App {
     HINSTANCE inst = nullptr;
     float dpi = 96.f;
     Langue langue = Langue::Fr;
+    bool menu_langues = false;   // menu des langues ouvert (barre du haut)
     Page page = Page::Aucune;
     int capture = -1;   // page Contrôles : action dont on attend la nouvelle touche ; -1 : aucune
     unsigned capture_mod = 0;   // touche modificatrice appuyée pendant l'attente (donnée seule si relâchée seule)
@@ -279,8 +284,17 @@ struct App {
 
 extern App g;
 
-// textes (textes.cpp) : clé → texte dans la langue courante
+// textes (textes.cpp) : clé → texte dans la langue courante (en anglais quand la clé n'y est pas encore traduite)
 const wchar_t* T(const char* cle);
+// langues du launcher (textes.cpp) : code de lanceur.ini et des mods (sar_ui.h), sigle de la barre du haut, nom dans
+// la langue elle-même ; langue de Windows (ou du système)
+const char* code_langue(Langue l);
+const wchar_t* sigle_langue(Langue l);
+const wchar_t* nom_langue(Langue l);
+bool langue_de_code(const std::wstring& code, Langue* l);
+Langue langue_systeme();
+// textes traduits (textes_langues.cpp) ; nullptr : pas (encore) traduit
+const wchar_t* texte_traduit(Langue l, const char* cle);
 // langues du jeu proposées (codes de la console) et leur nom dans leur propre langue
 extern const char* const LANGUES_JEU[];
 extern const int NB_LANGUES_JEU;

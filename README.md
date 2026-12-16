@@ -26,6 +26,7 @@ text and voices in any of its languages.
 > **Want to contribute?** Read [CONTRIBUTING.md](CONTRIBUTING.md). Open an issue before starting on something big, so we
 > don't work on the same thing twice. The developer notes (in French) in
 > [docs/DEV-NOTES-fr.md](docs/DEV-NOTES-fr.md) explain how every part works and how each bug was found.
+> **Want to make a mod?** See [For modders](#for-modders) and the [modding guide](docs/MODDING.md).
 
 > [!NOTE]
 > **No game files are included.** SpaceAnimalsRecomp needs your own legally obtained copy of Star Fox for Nintendo Switch 2,
@@ -75,7 +76,7 @@ holds the game back.
 such as the Lenovo Legion Go or ASUS ROG Ally are not tested yet. Feedback is welcome in the
 [Issues](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues).
 
-1. Download `SpaceAnimalsRecomp-1.3.0-windows.zip` from [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases).
+1. Download `SpaceAnimalsRecomp-1.3.1-windows.zip` from [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases).
    It bundles everything the build and the game need (Python, Clang, GCC, glslang, SDL3, and the FSR and DLSS
    libraries): nothing else to install.
 2. Extract it to a folder you can write to, **not** Program Files, whose path has only Latin characters, for example
@@ -125,10 +126,10 @@ with AVX2, a Vulkan 1.3 driver (Mesa or NVIDIA) and glibc 2.34 or newer (Ubuntu 
 Fedora 35 or newer). It has been tried on Linux Mint (X11, NVIDIA and AMD), and by Elenedeath on the Steam Deck.
 Wayland hasn't been tried yet.
 
-1. Download `SpaceAnimalsRecomp-1.3.0-x86_64.AppImage` from
+1. Download `SpaceAnimalsRecomp-1.3.1-x86_64.AppImage` from
    [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases), make it executable
-   (`chmod +x SpaceAnimalsRecomp-1.3.0-x86_64.AppImage`) and run it. On Debian, Ubuntu or Mint you can install the
-   `.deb` instead (`sudo apt install ./spaceanimalsrecomp_1.3.0_amd64.deb`), then start **StarFox Remake [recompiled]**
+   (`chmod +x SpaceAnimalsRecomp-1.3.1-x86_64.AppImage`) and run it. On Debian, Ubuntu or Mint you can install the
+   `.deb` instead (`sudo apt install ./spaceanimalsrecomp_1.3.1_amd64.deb`), then start **StarFox Remake [recompiled]**
    from the applications menu, or run `spaceanimalsrecomp`.
 2. Choose your copy and build the game, as on Windows. It can take longer than on Windows (about 45 minutes on a
    6-core laptop).
@@ -198,7 +199,7 @@ SpaceAnimalsRecomp so far.
 | 🔧 | AMD FSR | 70% | Experimental since 1.1.0, all cards: FSR 3.1, or FSR 4 on some Radeon cards (FSR 4 untested so far) |
 | 🔧 | 5.1 surround sound | 70% | Experimental: the game's own 5.1 mix, sent to Windows when the output device has 6 channels (asked for in #28). Launcher › Settings › Audio output, or F1 › Game |
 | 🔧 | Mod support | 60% | Experimental: native mods (plugins) installed from a zip on the launcher's MODS page, with their options in the launcher and F1. Only install mods you trust |
-| 🔧 | Online play | 50% | Through [SpaceAnimalsMP](https://github.com/InfinityMP/SpaceAnimalsMP), a community mod by anarqz (not made by this project), installed and updated from the launcher's MODS page |
+| 🔧 | Online play | 50% | Through [SpaceAnimalsMP](https://github.com/InfinityMP/SpaceAnimalsMP), the community mod by the Infinity team (InfinityMP, not made by this project), installed and updated from the launcher's MODS page |
 | 🗺️ | Frame generation | 0% | Planned: generated frames between the ones the game draws, for a higher frame rate on screen |
 | 🗺️ | amiibo | 0% | Planned: the game's amiibo features |
 | 🗺️ | Several controllers at once | 0% | Planned |
@@ -245,6 +246,17 @@ play, LB and RB to switch tabs.
 | Right stick (click) | I J K L (H) | Right stick |
 | D-pad | Arrow keys | D-pad |
 
+## For modders
+
+Since 1.3.0, the game and the launcher load native mods: small C libraries ("plugins") that can replace game and SDK
+functions, read and change the game's memory and the controller input, and add their own options to the launcher and
+to the F1 menu. A first mod is about thirty lines of C and one command to compile. Start with the
+[modding guide](docs/MODDING.md), then the API reference in [docs/PLUGIN-ABI.md](docs/PLUGIN-ABI.md), the headers in
+`recomp/runtime/plugin/` and the example plugins in `tools/plugin/`;
+[SpaceAnimalsMP](https://github.com/InfinityMP/SpaceAnimalsMP) shows what a large mod looks like. Never ship anything
+from the game, publish your source code, and tell players what your mod does: it is native code that runs on their
+PC. Questions and ideas are welcome in the [issues](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues).
+
 ## Building from source
 
 On Windows (for Linux, see [docs/LINUX.md](docs/LINUX.md)):
@@ -285,6 +297,8 @@ debugging switches (`RECOMP_*` environment variables), are in [docs/DEV-NOTES-fr
   recompilations), **anarqz** (mod support: the plugin API, the mods' pages in the launcher and in F1, after
   mkw-recomp's), **elephantmetropolis** (FSR 4 on Linux, 144 and 165 fps, Linux fixes, bug reports on Linux, input
   recorder) and **Liam-Newell** (5.1 surround sound, Online Battle fix). Thanks also to everyone who reports bugs.
+- Online play: **the Infinity team** ([InfinityMP](https://github.com/InfinityMP)), who make and host
+  [SpaceAnimalsMP](https://github.com/InfinityMP/SpaceAnimalsMP), the community online mod, and its servers.
 - The static recompilation approach of [N64Recomp](https://github.com/N64Recomp/N64Recomp) and
   [XenonRecomp](https://github.com/hedge-dev/XenonRecomp), which showed the way (no code from them is used).
 - The Switch homebrew community's documentation ([Switchbrew](https://switchbrew.org)).

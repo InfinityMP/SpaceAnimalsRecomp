@@ -1,4 +1,5 @@
-// Textes du launcher, en français et en anglais.
+// Textes du launcher, en français et en anglais ; les autres langues sont dans textes_langues.cpp (une clé qui n'y
+// est pas encore s'affiche en anglais ; langues.py dit lesquelles manquent).
 #include "lanceur.h"
 
 #include <cstring>
@@ -52,7 +53,7 @@ const Texte TEXTES[] = {
     {"changer", L"changer  ›", L"change  ›"},
     // version de la mise à jour : celle que la console affiche (1.2.0, numéro interne v131072), pas « 2.0.0 » (issues
     // n° 50 et 99 : des joueurs cherchaient une version 2.0.0 qui n'existe pas)
-    {"copie_absente", L"Aucune pour l'instant : choisissez votre copie de Star Fox (.nup, mise à jour 1.2.0).",
+    {"copie_absente", L"Aucune : choisissez votre copie de Star Fox (.nup, mise à jour 1.2.0).",
      L"None yet: choose your Star Fox copy (.nup, update 1.2.0)."},
     {"copie_ok", L"Copie reconnue : Star Fox, mise à jour 1.2.0.", L"Copy recognized: Star Fox, update 1.2.0."},
     {"jeu_absent", L"Le jeu n'est pas encore construit.", L"The game is not built yet."},
@@ -72,7 +73,7 @@ const Texte TEXTES[] = {
     {"reg_titre", L"RÉGLAGES", L"SETTINGS"},
     {"mods", L"MODS", L"MODS"},
     {"mods_titre", L"MODS", L"MODS"},
-    {"mods_aide", L"Les mods activés se chargent au lancement du jeu. Leurs options : OPTIONS, ou dans le jeu F1, onglet Mods.",
+    {"mods_aide", L"Les mods activés se chargent au lancement du jeu. Options : OPTIONS, ou dans le jeu F1, onglet Mods.",
      L"Enabled mods load when the game starts. Their options: OPTIONS, or in the game F1, Mods tab."},
     {"samp_titre", L"SpaceAnimalsMP : jeu en ligne", L"SpaceAnimalsMP: online play"},
     {"samp_sous", L"Mod communautaire d'anarqz (InfinityMP), non officiel.",
@@ -423,6 +424,34 @@ const Texte TEXTES[] = {
     {"desinst_echec", L"Désinstallation incomplète : ", L"Uninstall incomplete: "},
     {"desinst_en_cours", L"Désinstallation en cours…", L"Uninstalling…"},
 #endif
+    // vérification de la copie choisie (lanceur.cpp, verifier_copie) ; copie_incomplete : tailles en Go (%.1f)
+    {"copie_introuvable", L"Copie introuvable : ", L"Copy not found: "},
+    {"copie_incomplete", L"Copie incomplète : %.1f Go au lieu de %.1f Go (copie interrompue ?).",
+     L"Incomplete copy: %.1f GB instead of %.1f GB (copy interrupted?)."},
+    {"copie_non_reconnue", L"Copie non reconnue : il faut Star Fox avec la mise à jour 1.2.0 (v131072).",
+     L"Copy not recognized: Star Fox with update 1.2.0 (v131072) is required."},
+    // fermeture du launcher pendant une tâche
+    {"quitter_tache_q", L"Une tâche est en cours (construction, shaders, mise à jour ou déplacement). L'arrêter et quitter ?",
+     L"A task is running (build, shaders, update or move). Stop it and quit?"},
+    // page Contrôles : « ou » entre deux touches
+    {"ctl_ou", L"ou  ", L"or  "},
+    // un mod a arrêté le launcher au dernier démarrage (greffons.cpp) ; %ls : l'identifiant du mod
+    {"mod_arrete_lanceur", L"Le mod « %ls » a arrêté le launcher : il n'y est plus chargé.",
+     L"The mod \"%ls\" stopped the launcher: it is no longer loaded here."},
+    // noms des boutons de manette (manette.cpp, nom_entree) quand ils ne sont pas écrits sur la manette
+    {"pad_aucun", L"Aucun", L"None"},
+    {"pad_stick_g", L"Stick L", L"L stick"},
+    {"pad_stick_d", L"Stick R", L"R stick"},
+    {"pad_croix_haut", L"Croix ↑", L"D-pad ↑"},
+    {"pad_croix_bas", L"Croix ↓", L"D-pad ↓"},
+    {"pad_croix_gauche", L"Croix ←", L"D-pad ←"},
+    {"pad_croix_droite", L"Croix →", L"D-pad →"},
+    {"pad_micro", L"Micro", L"Mic"},
+    {"pad_palette_d1", L"Palette D1", L"Paddle R1"},
+    {"pad_palette_g1", L"Palette G1", L"Paddle L1"},
+    {"pad_palette_d2", L"Palette D2", L"Paddle R2"},
+    {"pad_palette_g2", L"Palette G2", L"Paddle L2"},
+    {"pad_pave", L"Pavé tactile", L"Touchpad"},
     {"pas_de_copie", L"Choisissez d'abord votre copie du jeu.", L"Choose your game copy first."},
     {"filtre_nup", L"Copie de Star Fox (*.nup)", L"Star Fox copy (*.nup)"},
     {"dialogue_titre", L"Choisir votre copie de Star Fox", L"Choose your Star Fox copy"},
@@ -449,8 +478,47 @@ std::wstring nom_langue_jeu(const std::string& code) {
 
 const wchar_t* T(const char* cle) {
     for (const Texte& t : TEXTES)
-        if (!strcmp(t.cle, cle)) return g.langue == Langue::Fr ? t.fr : t.en;
+        if (!strcmp(t.cle, cle)) {
+            if (g.langue == Langue::Fr) return t.fr;
+            if (g.langue != Langue::En)
+                if (const wchar_t* x = texte_traduit(g.langue, cle)) return x;
+            return t.en;
+        }
     return L"?";
+}
+
+namespace {
+// dans l'ordre de Langue (lanceur.h) ; le code est celui des catalogues des mods (sar_ui.h)
+const struct { const char* code; const wchar_t* sigle; const wchar_t* nom; } LANGUES[NB_LANGUES] = {
+    {"fr", L"FR", L"Français"}, {"en", L"EN", L"English"}, {"es", L"ES", L"Español"},
+    {"de", L"DE", L"Deutsch"}, {"it", L"IT", L"Italiano"}, {"pt-BR", L"PT", L"Português (Brasil)"},
+};
+}  // namespace
+
+const char* code_langue(Langue l) { return LANGUES[(int)l].code; }
+const wchar_t* sigle_langue(Langue l) { return LANGUES[(int)l].sigle; }
+const wchar_t* nom_langue(Langue l) { return LANGUES[(int)l].nom; }
+
+bool langue_de_code(const std::wstring& code, Langue* l) {
+    for (int i = 0; i < NB_LANGUES; ++i) {
+        const char* c = LANGUES[i].code;
+        if (code == std::wstring(c, c + strlen(c))) {
+            *l = (Langue)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+Langue langue_systeme() {
+    switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+    case LANG_FRENCH: return Langue::Fr;
+    case LANG_SPANISH: return Langue::Es;
+    case LANG_GERMAN: return Langue::De;
+    case LANG_ITALIAN: return Langue::It;
+    case LANG_PORTUGUESE: return Langue::PtBR;
+    default: return Langue::En;
+    }
 }
 
 }  // namespace lz

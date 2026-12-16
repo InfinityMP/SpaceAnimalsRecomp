@@ -316,7 +316,7 @@ const char* plugin_version_port() {
 
 namespace uih {
 uint32_t hote() { return SAR_UI_HOST_LAUNCHER; }
-std::string langue() { return lz::g.langue == lz::Langue::Fr ? "fr" : "en"; }
+std::string langue() { return lz::code_langue(lz::g.langue); }
 std::string profil() { return ""; }   // le launcher n'a pas de profils de joueurs
 const char* journal_nom() { return "lanceur.log"; }
 void avis(const std::string& texte, int secondes) {
@@ -493,11 +493,9 @@ void reprendre_note() {
     jlog(L"mod [%ls] ui: the launcher stopped while loading %ls last time: this library is no longer loaded by the "
          L"launcher until it changes (mods_lanceur_ecartes.txt); the game still loads it", wide(mod).c_str(),
          wide(fichier).c_str());
-    hos::uih::avis(std::string(lz::g.langue == lz::Langue::Fr ? "Le mod « " : "The mod \"") + mod +
-                  (lz::g.langue == lz::Langue::Fr
-                       ? " » a arrêté le launcher : il n'y est plus chargé."   // (la suite : lanceur.log)
-                       : "\" stopped the launcher: it is no longer loaded here."),
-              20);
+    wchar_t avis_mod[600];   // (la suite : lanceur.log)
+    swprintf(avis_mod, 600, lz::T("mod_arrete_lanceur"), wide(mod).c_str());
+    hos::uih::avis(lz::utf8(avis_mod), 20);
 }
 bool ecartee(const std::string& mod, const std::wstring& f) {
     const std::string nom = utf8(f), e = empreinte(f);

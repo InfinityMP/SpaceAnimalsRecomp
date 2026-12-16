@@ -662,6 +662,9 @@ def construction_surveillee(arguments):
     """« preparer.py --fullbuild <arguments de fullbuild.py> » : fullbuild.py avec les compilations surveillées."""
     sys.path.insert(0, RECOMP)
     sys.path.insert(0, OUTILS)
+    # (le Python fourni sous Windows, embarqué avec python313._pth, n'ajoute pas le dossier du script : crochets_mods
+    # échouait à l'import chez le joueur le 2026-12-16 ; les processus de fullbuild.py reprennent ce sys.path)
+    sys.path.insert(0, LANCEUR)
     import nup  # noqa: E402
     normaliser_nup(nup)   # (manifeste de la romfs écrit par fullbuild.py : type 0x101 lu comme 1, issue n° 115)
     import fullbuild

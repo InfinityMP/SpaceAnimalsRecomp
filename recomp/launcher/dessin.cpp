@@ -7,6 +7,8 @@
 
 #include "greffons.h"
 
+#include <set>
+
 #ifdef _WIN32
 #include <d3d11.h>
 #include <dxgi1_2.h>
@@ -148,11 +150,21 @@ float hauteur_texte(IDWriteTextLayout* l) {
     return m.height;
 }
 
+// vérification (LANCEUR_DEBORDEMENTS, captures des langues) : un texte plus large que sa place, une ligne par texte
+// dans lanceur.log
+void debordement(const std::wstring& s, float w, float place) {
+    static const bool actif = _wgetenv(L"LANCEUR_DEBORDEMENTS") != nullptr;
+    static std::set<std::wstring> vus;
+    if (!actif || w <= place + 1.f || !vus.insert(s).second) return;
+    jlog(L"layout: text %.0f px wider than its %.0f px: %ls", w - place, place, s.c_str());
+}
+
 // alignement : 0 gauche, 1 centre, 2 droite (par rapport à x)
 float texte(const std::wstring& s, Fmt f, float x, float y, uint32_t rgb, float a = 1.f, float espace = 0.f, int align = 0,
             float largeur = 2000.f) {
     IDWriteTextLayout* l = mise(s, f, largeur, espace);
     if (!l) return 0;
+    if (largeur < 2000.f) debordement(s, largeur_texte(mise(s, f, 2000.f, espace)), largeur);   // (sans « … »)
     const float w = std::min(largeur, largeur_texte(l));
     if (align == 1) x -= w / 2;
     if (align == 2) x -= w;
@@ -661,18 +673,15 @@ void barre_haut() {
         zone(D2D1::RectF(820 - w - 6, 8, 826, 32), Z_MAJ);
         if (sv) ligne(820 - w, 31, 820, 31, BLANC, 0.8f, 1.f);
     }
-    // langues
-    const float y = 14;
-    const bool fr = g.langue == Langue::Fr;
-    float x = 846;
-    float w = texte(L"FR", F_PETIT, x, y, fr ? VERT : survol(Z_FR) ? BLANC : GRIS, 1.f, 1.5f);
-    if (fr) ligne(x, y + 17, x + w - 1.5f, y + 17, VERT, 1.f, 1.f);
-    zone(D2D1::RectF(x - 6, y - 4, x + w + 4, y + 20), Z_FR);
-    texte(L"·", F_PETIT, x + w + 6, y, GRIS);
-    x += w + 18;
-    w = texte(L"EN", F_PETIT, x, y, !fr ? VERT : survol(Z_EN) ? BLANC : GRIS, 1.f, 1.5f);
-    if (!fr) ligne(x, y + 17, x + w - 1.5f, y + 17, VERT, 1.f, 1.f);
-    zone(D2D1::RectF(x - 4, y - 4, x + w + 6, y + 20), Z_EN);
+    // langue : le sigle de la langue choisie et un chevron ; un clic ouvre le menu des langues (menu_langues)
+    const float y = 14, x = 852;
+    const bool sv = survol(Z_LANGUES) || g.menu_langues;
+    const float w = texte(sigle_langue(g.langue), F_PETIT, x, y, sv ? BLANC : VERT, 1.f, 1.5f);
+    ligne(x, y + 17, x + w - 1.5f, y + 17, VERT, 1.f, 1.f);
+    const float cx = x + w + 10, cy = y + 8;   // chevron ▾ en traits (la police n'a pas toujours le caractère)
+    ligne(cx - 4, cy - 2, cx, cy + 2, sv ? BLANC : GRIS, 1.f, 1.3f);
+    ligne(cx, cy + 2, cx + 4, cy - 2, sv ? BLANC : GRIS, 1.f, 1.3f);
+    zone(D2D1::RectF(x - 6, y - 4, cx + 8, y + 20), Z_LANGUES);
     // réduire, fermer
     const float bx = 922, by = 6, bw = 32, bh = 28;
     if (survol(Z_REDUIRE)) rect(bx, by, bx + bw, by + bh, VERT, 0.16f);
@@ -721,6 +730,7 @@ void selecteur(float y, const wchar_t* valeur, int zg, int zd, bool actif = true
 // libellé d'un réglage et sa ligne d'aide (ambre : mise en garde, une mise à l'échelle expérimentale par exemple)
 void libelle_aide(float y, const char* cle, const std::wstring& aide, uint32_t couleur = GRIS) {
     texte(T(cle), F_CORPS, PX0 + 24, y + 1, TEXTE, 1.f, 0.3f);
+    debordement(T(cle), largeur_texte(mise(T(cle), F_CORPS, 2000.f, 0.3f)), 652 - (PX0 + 24) - 10);   // sélecteur
     if (!aide.empty()) texte(aide, F_PETIT, PX0 + 24, y + 19, couleur, 1.f, 0.f, 0, 190);
 }
 void libelle(float y, const char* cle, const char* aide, uint32_t couleur = GRIS) {
@@ -732,6 +742,7 @@ void bouton_contour(float x0, float y0, float x1, float y1, const wchar_t* s, in
     rect(x0, y0, x1, y1, sv ? VERT : NOIR, sv ? 0.16f : 0.5f);
     cadre(x0, y0, x1, y1, VERT, actif ? (sv ? 0.95f : 0.55f) : 0.18f);
     texte(s, F_PETIT, (x0 + x1) / 2, y0 + (y1 - y0 - 15) / 2, actif ? (sv ? BLANC : VERT) : GRIS, 1.f, 2.f, 1);
+    debordement(s, largeur_texte(mise(s, F_PETIT, 2000.f, 2.f)), x1 - x0 - 12);
     if (actif) zone(D2D1::RectF(x0, y0, x1, y1), id);
 }
 
@@ -1605,7 +1616,7 @@ void page_controles() {
     texte(T("ctl_clavier"), F_PETIT, c1, y, VERT, 0.9f, 2.f);
     texte(T("ctl_manette"), F_PETIT, c2, y, VERT, 0.9f, 2.f);
     y += 20;
-    const std::wstring ou = g.langue == Langue::Fr ? L"ou  " : L"or  ";
+    const std::wstring ou = T("ctl_ou");
     struct Ligne { std::wstring bouton; std::vector<int> actions; std::wstring manette; unsigned confort; };
     std::vector<Ligne> L = {
         {L"A", {K_A}, L"B  /  ○", 0x1C},
@@ -2631,6 +2642,30 @@ void boite_question() {
     }
 }
 
+// menu des langues (barre du haut) : par-dessus tout, seules ses zones restent cliquables ; un clic ailleurs le ferme
+// (lanceur.cpp, WM_LBUTTONUP), comme Échap ou B
+void menu_langues() {
+    g_zones.clear();
+    g_sels.clear();
+    g_onglets.clear();
+    const float x1 = 914, x0 = x1 - 214, y0 = 40, h = 30;
+    const float y1 = y0 + 12 + NB_LANGUES * h;
+    rect(x0, y0, x1, y1, 0x010402, 0.97f);
+    cadre(x0, y0, x1, y1, VERT, 0.35f);
+    equerres(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 12, VERT, 0.9f);
+    for (int i = 0; i < NB_LANGUES; ++i) {
+        const float y = y0 + 6 + i * h;
+        const int z = Z_LANGUE0 + i;
+        const bool choisie = (int)g.langue == i, sv = survol(z);
+        if (sv) rect(x0 + 5, y, x1 - 5, y + h, VERT, 0.16f);
+        if (choisie) rect(x0 + 5, y + 6, x0 + 8, y + h - 6, VERT, 0.9f);
+        texte(sigle_langue((Langue)i), F_PETIT, x0 + 20, y + 8, choisie ? VERT : GRIS, 1.f, 1.5f);
+        texte(nom_langue((Langue)i), F_CORPS, x0 + 56, y + 5, sv ? BLANC : choisie ? VERT : TEXTE, 1.f, 0.3f);
+        zone(D2D1::RectF(x0 + 5, y, x1 - 5, y + h), z);
+    }
+    zone(D2D1::RectF(846, 10, 884, 34), Z_LANGUES);   // le sigle de la barre du haut le referme
+}
+
 void dessin_image() {
     if (!g_dc || !g_cible) return;
     const float t = (GetTickCount64() - g.t0) / 1000.f;
@@ -2660,6 +2695,7 @@ void dessin_image() {
     bandeau(t);
     barre_haut();
     greffons_dessus();   // ce que les mods montrent : accueil, tiroir, fenêtre, notifications, questions, clavier
+    if (g.menu_langues) menu_langues();
     if (g.question.active) boite_question();
     cadre(0, 0, LARGEUR, HAUTEUR, VERT, 0.45f);
     if (g.pad_nav)   // sélection à la manette : un cadre autour de la zone choisie (la souris, elle, la survole)

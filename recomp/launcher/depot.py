@@ -57,6 +57,9 @@ def main():
     # (recomp/plugin_exemples/*.c → tools/plugin/), tenus avec le code comme les notes de développement
     if os.path.exists(os.path.join(RECOMP, "PLUGIN-ABI.md")):
         copier(os.path.join(RECOMP, "PLUGIN-ABI.md"), os.path.join(out, "docs", "PLUGIN-ABI.md"))
+    # guide du modding (2026-12-16) : recomp/MODDING.md → docs/MODDING.md, à côté de la référence de l'API
+    if os.path.exists(os.path.join(RECOMP, "MODDING.md")):
+        copier(os.path.join(RECOMP, "MODDING.md"), os.path.join(out, "docs", "MODDING.md"))
     exemples = os.path.join(RECOMP, "plugin_exemples")
     for f in sorted(os.listdir(exemples)) if os.path.isdir(exemples) else ():
         if f.endswith(".c"):

@@ -171,6 +171,10 @@ struct WNDCLASSEXW {
 #define MAPVK_VK_TO_VSC 0u
 #define LOAD_WITH_ALTERED_SEARCH_PATH 0x8ul
 #define LANG_FRENCH 0x0c
+#define LANG_GERMAN 0x07
+#define LANG_SPANISH 0x0a
+#define LANG_ITALIAN 0x10
+#define LANG_PORTUGUESE 0x16
 #define PRIMARYLANGID(l) ((WORD)(l) & 0x3ff)
 #define IDC_ARROW ((const wchar_t*)32512)
 #define IDC_HAND ((const wchar_t*)32649)

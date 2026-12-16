@@ -284,6 +284,8 @@ def main():
     if os.path.exists(out):
         sys.exit(f"{out} existe déjà")
     exe = os.path.join(PROJET, "lanceur.exe")   # à la racine du projet depuis la 1.0.1 (construire.py)
+    # SAR_LANCEUR_EXE : un launcher compilé ailleurs (construire.py --out …), quand celui de la racine tourne
+    exe = os.environ.get("SAR_LANCEUR_EXE") or exe
     if not os.path.exists(exe):
         sys.exit("lanceur.exe absent de la racine du projet : python construire.py")
     copier(exe, os.path.join(out, "lanceur.exe"))

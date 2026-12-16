@@ -4482,3 +4482,52 @@ Launcher › Settings › Audio output and F1 › Game › Audio output, at the 
 - **Verified**: fake local release (direct download, accepted redirect, redirect to another address refused without
   connecting, an address outside GitHub refused) and GitHub's real addresses judged without network (12 checks); quick
   check. **Not verified**: a real update from GitHub with this `maj.py` (the first one will be the one after 1.3.0).
+
+## Rebuilding with a mod and the provided Python; online test (2026-12-16; not published)
+
+- Defect found by the user in 1.3.0 before its release: with a mod that has a `hooks.txt` (SpaceAnimalsMP),
+  "Rebuild" failed at once (`ModuleNotFoundError: No module named 'crochets_mods'`). The Python provided on Windows is
+  embedded (`python313._pth`) and does not add the script's folder to `sys.path`; my tests ran with another Python.
+  Fix: `preparer.py` adds `recomp/launcher` to `sys.path` before importing `crochets_mods` (the processes of
+  `fullbuild.py` take this `sys.path` over). The four files of 1.3.0 were rebuilt with it. Verified with the provided
+  Python, from the tree and from `windows.zip`.
+- Online test, driven in the launcher like a player: SpaceAnimalsMP 0.3.4 installed from GitHub (INSTALL), enabled,
+  game rebuilt (about 15 min: all of `main`'s C++ is generated again, the mod's hooks in `hooks_built.txt`), game
+  started, no "rebuild with the mod's hooks.txt" left in the log. A test gamertag created on the Infinity server (the
+  server gives the PIN). **Not played online**: the server asks to tie the gamertag to a Discord account (18+, an
+  account older than 7 days, a member of their Discord) and to accept its policy; that is the user's to do.
+
+## Version 1.3.1: rebuilding on Windows (2026-12-16; to be published)
+
+- 1.3.0 was already published (about 6:20) when the `crochets_mods` defect was found: on Windows, every recompilation
+  fails in it (a fresh install, a mod that has a `hooks.txt`); the update from 1.2.0 ("lier" only) and Linux are not
+  affected. The user: "publish the fix as 1.3.1".
+- 1.3.1 = 1.3.0 + the `preparer.py` fix. Number in `VERSION`, `lanceur.h`, `lanceur.rc`. From 1.3.0, nothing to
+  rebuild (quick check, maj step).
+- Quick check, paquet step: the package's Python runs `preparer.py --fullbuild --help` (all of the recompilation's
+  imports); this is what was missing to see the defect.
+- `SAR_LANCEUR_EXE` (`paquet.py`, `verifier.py`): a launcher compiled elsewhere (`construire.py --out …`) when the one
+  at the root is running and cannot be replaced. 1.3.1 was made this way (`recomp/out/lanceur-1.3.1`); the root
+  `lanceur.exe` is to be replaced once the user's launcher is closed.
+- Files in `recomp/out/release-1.3.1`; `recomp/out/release-1.3.0-corrige-non-publie` does not match GitHub's 1.3.0
+  (files rebuilt before learning it was published).
+
+## The launcher in six languages; modding guide (2026-12-16; not published)
+
+- The user's request: "Also add other languages to the launcher, like Spanish, German, Portuguese, etc.". The
+  launcher speaks French, English, Spanish, German, Italian and Brazilian Portuguese. At the top right, the
+  language's code and a chevron open a language menu (Esc, B or a click elsewhere close it). On the first start,
+  Windows' language (or `LANG` on Linux); then the chosen one (`langue` in `lanceur.ini`: fr, en, es, de, it, pt-BR).
+  Mods get this code (`sar_ui.h` catalogs), no longer only fr or en.
+- Texts written in the code (copy not found, quitting during a task, controller button names, the notice about a mod
+  set aside) moved to `textes.cpp`. Translations are in `textes_langues.cpp`, same keys in the same place; a missing
+  key shows in English. `langues.py` lists missing keys and refuses a translation whose format specifiers or `\n`
+  differ from the English (quick check, launcher step).
+- Translations made by four agents from the French and the English (294 texts each), then checked on screen:
+  `LANCEUR_DEBORDEMENTS` writes to `lanceur.log` every text wider than its space (fixed-width boxes, buttons, settings
+  labels); `LANCEUR_LANGUE` and `LANCEUR_PAGE=langues` for captures. Every page in all six languages: no overflow
+  after fixes (mostly German; two French lines that already overflowed were shortened). The language menu used with
+  the mouse and the keyboard on a test launcher; the Linux launcher built and captured on the Linux machine. **Not
+  verified**: the controller in the language menu; a review by native speakers.
+- Modding guide: `recomp/MODDING.md`, exported as `docs/MODDING.md` (`depot.py`), written by an agent from the code
+  (its examples compiled with the tools' GCC 16.2 and Clang 23; the Linux and zig commands not tried).

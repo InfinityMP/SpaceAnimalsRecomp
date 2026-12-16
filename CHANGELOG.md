@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 — launcher in six languages, modding guide, fix for building on Windows
+
+- **Windows:** with 1.3.0, building the game failed right away with the bundled Python ("No module named
+  'crochets_mods'"): on a new install, and when turning on a mod that changes the game's code, such as SpaceAnimalsMP.
+  It works again. Players who updated from 1.2.0 without mods were not affected, and Linux was not affected.
+- **Launcher in six languages:** English, French, Spanish, German, Italian and Brazilian Portuguese, picked from a menu
+  at the top right. Mods get the chosen language too. Tell us in the issues if a translation reads oddly.
+- **Modding guide:** [docs/MODDING.md](docs/MODDING.md) takes you from an empty folder to a published mod, with a first
+  mod in about thirty lines of C. See also "For modders" in the README.
+
 ## 1.3.0 — mods, online mod from the launcher, 5.1 surround sound, 144 and 165 fps
 
 Thanks to elephantmetropolis, Liam-Newell and anarqz for most of this one!
@@ -44,7 +54,7 @@ Thanks to elephantmetropolis, Liam-Newell and anarqz for most of this one!
 - **Logs and bug reports know about mods**: the game's log says whether mods were on and which ones (name, version). A
   crash names the file at fault, for example a mod's DLL. The bug report lists your mods and includes their `mod.json`
   and `hooks.txt`, never their settings or data.
-- **SpaceAnimalsMP from the launcher**: the community online mod by anarqz (InfinityMP) can be installed and updated
+- **SpaceAnimalsMP from the launcher**: the community online mod by the Infinity team (InfinityMP) can be installed and updated
   from the launcher's **MODS** page, with its version and size shown first. It is downloaded from its GitHub releases
   and checked against its SHA-256 list; an update keeps its settings, your account and its own files. It is not made
   by SpaceAnimalsRecomp: unsigned native code that connects to its author's servers.
